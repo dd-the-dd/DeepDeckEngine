@@ -20,11 +20,14 @@
 use super::*;
 
 /// The columns of a reading: a class of the hidden hand with the answers each side draws.
-const LABELS: usize = 32;
+const LABELS: usize = 4;
 type Odds = [f32; LABELS];
 /// The situations kept: for a value, and to compare plans.
-pub const KEPT: usize = 64;
+pub const KEPT: usize = 32;
 const FEW: usize = 12;
+/// The classes of the hidden hand told apart, and those the plans are chosen on.
+const HANDS: usize = 10;
+const CHOSEN: usize = 2;
 /// The draws over which the answers drawn are counted.
 const WINDOW: usize = 8;
 /// The numbers of answers told apart, mine and the other side's: the last one is that many or more.
@@ -42,6 +45,8 @@ const DRAWS: usize = 24;
 const THEIRS: usize = 16;
 /// What is too rare to follow.
 const TRACE: f32 = 1e-7;
+/// Plans this close are read again with all the situations.
+const NEAR: f64 = 0.1;
 
 /// A situation: all that decides what comes next.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -181,24 +186,33 @@ impl Work {
         std::mem::swap(&mut self.now, &mut self.next);
     }
     fn cut(&mut self, most: usize, soon: impl Fn(&Key) -> f32) {
-        // (the likeliest are kept)
+        // (as many on every part of the way, the heaviest there: the rare fast and slow ones have theirs)
         self.order.clear();
-        self.order.extend(
-            self.next
-                .iter()
-                .enumerate()
-                .map(|(i, s)| (s.mass, i as u32)),
-        );
+        let all = self.next.iter().enumerate();
         self.order
-            .select_nth_unstable_by(most, |a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        let mut kept: Vec<(f32, u32)> = self.order[..most].to_vec();
-        for k in &mut kept {
-            k.0 = soon(&self.next[k.1 as usize].key);
+            .extend(all.map(|(i, s)| (soon(&s.key), i as u32)));
+        self.order
+            .sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let weight = |i: u32| self.next[i as usize].mass.sqrt();
+        let step = self.order.iter().map(|o| weight(o.1)).sum::<f32>() / most as f32;
+        let mut kept: Vec<(f32, u32)> = Vec::with_capacity(most + 1);
+        let (mut sum, mut part) = (0.0, usize::MAX);
+        for o in &self.order {
+            let at = ((sum + 0.5 * weight(o.1)) / step) as usize;
+            sum += weight(o.1);
+            match kept.last_mut().filter(|_| at == part) {
+                Some(last) if weight(last.1) >= weight(o.1) => {}
+                Some(last) => *last = *o,
+                None => kept.push(*o),
+            }
+            part = at;
         }
-        kept.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        for i in most..self.order.len() {
-            let from = self.next[self.order[i].1 as usize];
-            let when = soon(&from.key);
+        let most = kept.len();
+        for (when, of) in self.order.iter().copied() {
+            if kept.iter().any(|k| k.1 == of) {
+                continue;
+            }
+            let from = self.next[of as usize];
             let at = kept.partition_point(|k| k.0 < when);
             let shares = if at == 0 {
                 [(0, 1.0), (0, 0.0)]
@@ -256,7 +270,9 @@ struct Labels {
     /// The groups of the other side's answers, as cards by rank under 64, and their copies among its unseen cards.
     groups: Vec<(u64, usize)>,
     classes: Vec<Class>,
+    /// Those of the class being read, and those of all.
     list: Vec<Label>,
+    all: Vec<Label>,
     /// By side: the cards that are answers.
     answers: [u64; 2],
     /// By side: the draws the answers are counted over, 0: not counted.
@@ -326,7 +342,7 @@ impl Labels {
         });
         // the likeliest are told, the others go to the nearest one that holds no more
         classes.sort_by(|a, b| b.odds.total_cmp(&a.odds).then(a.held.cmp(&b.held)));
-        let most = (LABELS / (counts[0] * counts[1])).max(1);
+        let most = HANDS;
         if let Some(bare) = classes
             .iter()
             .position(|c| c.cards() == 0)
@@ -382,21 +398,27 @@ impl Labels {
                 for (q, b) in of(1) {
                     list.push(Label {
                         class,
-                        odds: c.odds * p * q,
+                        odds: p * q,
                         drawn: [a, b],
                     });
                 }
             }
         }
         list.retain(|l| l.odds > 0.0);
-        list.truncate(LABELS);
         Self {
             groups,
             classes: kept,
-            list,
+            list: vec![],
+            all: list,
             answers: against.map(|a| real(&a.drawn).fold(0, |all, d| all | d.3)),
             window,
         }
+    }
+    /// The columns of this class.
+    fn of(&mut self, class: usize) {
+        self.list.clear();
+        let of = self.all.iter().filter(|l| l.class == class);
+        self.list.extend(of.take(LABELS).copied());
     }
     fn each(&self, of: impl Fn(&Label) -> f32) -> Odds {
         let mut out = [0.0; LABELS];
@@ -451,7 +473,7 @@ impl<'a> Chain<'a> {
         let mut kinds: Vec<Kind> = vec![];
         let mut units = vec![];
         let mut classes = vec![];
-        for t in (sheet.known..sheet.threats.len()).chain(0..sheet.known) {
+        for t in 0..sheet.threats.len() {
             let known = kinds.iter().position(|k: &Kind| same(k.of, t));
             let at = match known {
                 Some(at) => at,
@@ -687,6 +709,24 @@ impl<'a> Chain<'a> {
         None
     }
 
+    /// This side holds a better one that comes soon and that this answer takes: it is kept for that one.
+    fn better(&self, key: &Key, i: usize, worth: f64, by: &Trade) -> bool {
+        let sheet = self.sheet;
+        let mana = self.mana((i + 1).min(MOST - 1), usize::from(key.played) + 1);
+        let yard = sheet.yard as i32 + i32::from(key.yard) - 128;
+        self.kinds.iter().enumerate().any(|(kind, known)| {
+            let t = &sheet.threats[known.of];
+            let body = t.body.unwrap_or_default();
+            let apart = by.board && (t.body.is_none() || body.apart || body.toughness > by.upto);
+            count(key.held, kind) > 0
+                && known.worth > 1.25 * worth
+                && !apart
+                && !has(by.misses, t.card)
+                && i32::from(t.cost.mana) <= mana
+                && i32::from(t.cost.helpers) <= yard + 4
+        })
+    }
+
     /// The renewal `i` of this side, its draw behind it: lands, casts, the answers to them, the attack.
     fn play(&self, key: &mut Key, i: usize) {
         let sheet = self.sheet;
@@ -785,10 +825,14 @@ impl<'a> Chain<'a> {
                             }
                         }
                     }
+                    let after = *key;
                     let stopped = answers
                         && self
                             .uses(key, i, |s| {
-                                s.stack && s.unless.is_none() && !has(s.misses, t.card)
+                                s.stack
+                                    && s.unless.is_none()
+                                    && !has(s.misses, t.card)
+                                    && !self.better(&after, i, self.kinds[kind].worth, s)
                             })
                             .is_some();
                     if stopped {
@@ -878,8 +922,13 @@ impl<'a> Chain<'a> {
                 if body.apart || self.left(unit, i) <= 0.0 {
                     continue;
                 }
+                let after = *key;
+                let worth = self.kinds[usize::from(unit >> 4)].worth;
                 let by = self.uses(key, i, |t| {
-                    t.board && body.toughness <= t.upto && !has(t.misses, card)
+                    t.board
+                        && body.toughness <= t.upto
+                        && !has(t.misses, card)
+                        && !self.better(&after, i, worth, t)
                 });
                 let Some(by) = by else { continue };
                 key.units[at] = NONE;
@@ -1015,17 +1064,20 @@ impl<'a> Chain<'a> {
             rates[best.unwrap_or(0)].0 = 0.0;
         }
         let small = 0.01 * f32::from(key.played) + 0.02 * f32::from(key.drawn);
-        let mut when = i as f32;
-        for t in 0..20 {
-            let step: f32 = rates.iter().filter(|r| r.1 <= t as f32).map(|r| r.0).sum();
-            let step = step + self.gain * t as f32 * if stops > n as u32 { 0.5 } else { 1.0 };
+        let mut new = [0.0f32; 20];
+        for (rate, from) in rates.iter() {
+            new[(from.ceil() as usize).min(19)] += rate;
+        }
+        let gain = self.gain * if stops > n as u32 { 0.5 } else { 1.0 };
+        let mut step = 0.0;
+        for (t, new) in new.iter().enumerate() {
+            step += new + if t > 0 { gain } else { 0.0 };
             if step >= left {
-                return when + (left / step.max(1e-3)).max(0.0) - small;
+                return (i + t) as f32 + (left / step.max(1e-3)).max(0.0) - small;
             }
             left -= step;
-            when += 1.0;
         }
-        when + 0.05 * left - small
+        (i + 20) as f32 + 0.05 * left - small
     }
 
     /// The odds of each column over the situations of `now` after one draw of this side. `at`: a hidden card, else how many draws
@@ -1317,7 +1369,7 @@ impl<'a> Chain<'a> {
                 }
             }
             work.now = now;
-            if alive < 1e-4 {
+            if alive < if most > FEW { 1e-3 } else { 1e-2 } {
                 break;
             }
             work.turn(most, |k| self.soon(k, i + 1));
@@ -1456,8 +1508,8 @@ const START: Key = Key {
     asked: 0,
 };
 
-/// By column, the chance to win on each renewal given nobody has.
-type Hazards = Vec<[f64; MOST]>;
+/// By column of a class, the chance to win on each renewal given nobody has.
+type Hazards = Vec<(f64, [f64; MOST])>;
 
 /// One entry of the row: what the other side holds, how likely, and who arrives first then.
 #[derive(Clone, Debug)]
@@ -1497,36 +1549,37 @@ impl Row {
     }
 }
 
-/// What was read of a side for each pair of plans.
-type Seen = ((usize, [Plan; 2], usize, bool), Hazards);
+/// What was read of a side: for which of them, its plans, the situations kept, the world and the class.
+type Asked = (usize, [Plan; 2], usize, bool, usize);
 
 struct Field<'a> {
     race: Match<'a>,
     /// My side as the other sees it.
     blind: Match<'a>,
     labels: Labels,
-    known: Vec<Seen>,
+    known: Vec<(Asked, Hazards)>,
+    sheets: Vec<((usize, [Plan; 2], bool), Sheet)>,
 }
 
 impl Field<'_> {
-    fn hazards(
-        &mut self,
-        work: &mut Work,
-        blind: bool,
-        q: usize,
-        plans: [Plan; 2],
-        most: usize,
-    ) -> usize {
-        let mut of = plans;
+    fn hazards(&mut self, work: &mut Work, asked: Asked) -> usize {
+        let (q, mut of, most, blind, class) = asked;
         of[1 - q].digs = true;
-        let key = (q, of, most, blind);
-        if let Some(at) = self.known.iter().position(|(k, _)| *k == key) {
+        let asked = (q, of, most, blind, class);
+        if let Some(at) = self.known.iter().position(|(k, _)| *k == asked) {
             return at;
         }
-        let race = if blind { &self.blind } else { &self.race };
-        let sheet = race.sheet(q, of);
+        let at = match self.sheets.iter().position(|(k, _)| *k == (q, of, blind)) {
+            Some(at) => at,
+            None => {
+                let race = if blind { &self.blind } else { &self.race };
+                self.sheets.push(((q, of, blind), race.sheet(q, of)));
+                self.sheets.len() - 1
+            }
+        };
+        self.labels.of(class);
         let mut first = START;
-        let (chain, groups) = Chain::new(&sheet, &self.labels, q, &mut first);
+        let (chain, groups) = Chain::new(&self.sheets[at].1, &self.labels, q, &mut first);
         let attack = chain.read(first, &groups, most, work);
         let lines = chain.lines(&first, &groups);
         let mut out = vec![];
@@ -1535,8 +1588,8 @@ impl Field<'_> {
             let (mut sum, mut before) = (0.0, 0.0f64);
             for (n, h) in hazard.iter_mut().enumerate() {
                 sum += f64::from(attack[n][x]) / label.odds;
-                let now = 1.0
-                    - (1.0 - f64::min(sum, 1.0)) * (1.0 - f64::from(lines[n][x]).clamp(0.0, 1.0));
+                let line = f64::from(lines[n][x]).clamp(0.0, 1.0);
+                let now = 1.0 - (1.0 - f64::min(sum, 1.0)) * (1.0 - line);
                 if 1.0 - before < 1e-4 {
                     *h = 1.0;
                     break;
@@ -1544,57 +1597,58 @@ impl Field<'_> {
                 *h = ((now - before) / (1.0 - before)).clamp(0.0, 1.0);
                 before = before.max(now);
             }
-            out.push(hazard);
+            out.push((label.odds, hazard));
         }
-        self.known.push((key, out));
+        self.known.push((asked, out));
         self.known.len() - 1
     }
-    /// By class of the hidden hand, who arrives first, and what tells equal ones apart.
-    fn arrivals(
+    /// With this hidden hand, who arrives first, and what tells equal ones apart.
+    fn arrival(
         &mut self,
         work: &mut Work,
         blind: bool,
         plans: [Plan; 2],
         most: usize,
-    ) -> Vec<(Arrival, f64)> {
-        let at = [0, 1].map(|q| self.hazards(work, blind, q, plans, most));
-        let both = at.map(|at| &self.known[at].1);
-        let mut out = vec![(Arrival::default(), 0.0); self.labels.classes.len()];
-        for (x, label) in self.labels.list.iter().enumerate() {
-            let share = label.odds / self.labels.classes[label.class].odds;
-            let pair = [both[0][x], both[1][x]];
-            let found = self.race.told(&pair);
-            let (sum, late) = &mut out[label.class];
+        class: usize,
+    ) -> (Arrival, f64) {
+        let at = [0, 1].map(|q| self.hazards(work, (q, plans, most, blind, class)));
+        let (mut sum, mut late) = (Arrival::default(), 0.0);
+        for (one, two) in self.known[at[0]].1.iter().zip(&self.known[at[1]].1) {
+            let share = one.0;
+            let found = self.race.told(&[one.1, two.1]);
             sum.mine += share * found.mine;
             sum.theirs += share * found.theirs;
             sum.unread += share * found.unread;
-            *late += share * LATER * (lasts(&pair[1]) - lasts(&pair[0]));
+            late += share * LATER * (lasts(&two.1) - lasts(&one.1));
         }
-        out
+        (sum, late)
     }
-    fn leads(&mut self, work: &mut Work, blind: bool, plans: [Plan; 2], most: usize) -> Vec<f64> {
-        let found = self.arrivals(work, blind, plans, most);
-        found
-            .iter()
-            .map(|(a, late)| a.mine - a.theirs + late)
-            .collect()
+    fn lead(
+        &mut self,
+        work: &mut Work,
+        blind: bool,
+        plans: [Plan; 2],
+        most: usize,
+        class: usize,
+    ) -> f64 {
+        let (found, late) = self.arrival(work, blind, plans, most, class);
+        found.mine - found.theirs + late
     }
-    /// My lead over all the classes, each with the plan the other side has for it.
-    fn lead(&mut self, work: &mut Work, mine: Plan, theirs: &[Plan], most: usize) -> f64 {
-        let mut plans: Vec<Plan> = vec![];
-        for plan in theirs {
-            if !plans.contains(plan) {
-                plans.push(*plan);
-            }
-        }
-        let mut sum = 0.0;
-        for plan in plans {
-            let of = self.leads(work, false, [mine, plan], most);
-            let of = of.iter().zip(theirs).zip(&self.labels.classes);
-            let of = of.filter(|((_, p), _)| **p == plan);
-            sum += of.map(|((lead, _), class)| class.odds * lead).sum::<f64>();
-        }
-        sum
+    /// My lead over the first classes, each with the plan the other side has for it.
+    fn over(
+        &mut self,
+        work: &mut Work,
+        blind: bool,
+        mine: Plan,
+        theirs: &[Plan],
+        most: usize,
+    ) -> f64 {
+        let of = theirs.iter().take(CHOSEN).enumerate();
+        of.map(|(class, plan)| {
+            let odds = self.labels.classes[class].odds;
+            odds * self.lead(work, blind, [mine, *plan], most, class)
+        })
+        .sum()
     }
 }
 
@@ -1629,93 +1683,91 @@ pub fn row(
         blind,
         labels,
         known: vec![],
+        sheets: vec![],
     };
     let mut work = Work::default();
     let few = most.min(FEW);
+    let classes = all.labels.classes.len();
+    let mut theirs = vec![FIRST; classes];
     // what the other side does, by what it holds, against what it sees of me: my own plan there first
     let mut mine = FIRST;
-    let whole = |of: &[f64], labels: &Labels| -> f64 {
-        of.iter()
-            .zip(&labels.classes)
-            .map(|(x, c)| x * c.odds)
-            .sum()
-    };
-    let mut best = all.leads(&mut work, true, [mine, FIRST], few);
+    let mut best = all.over(&mut work, true, mine, &theirs, few);
     for rank in 0..all.blind.others(0, mine).len() {
         let tried = all.blind.others(0, mine)[rank];
-        let of = all.leads(&mut work, true, [tried, FIRST], few);
-        if whole(&of, &all.labels) > whole(&best, &all.labels) + 1e-6 {
-            (mine, best) = (tried, of);
+        let lead = all.over(&mut work, true, tried, &theirs, few);
+        if lead > best + 1e-6 {
+            (mine, best) = (tried, lead);
         }
     }
-    let mut theirs = vec![FIRST; all.labels.classes.len()];
-    for _ in 0..2 {
-        let mut tried: Vec<Plan> = vec![];
-        for from in theirs.clone() {
-            for plan in all.blind.others(1, from) {
-                if !tried.contains(&plan) {
-                    tried.push(plan);
-                }
+    for (class, plan) in theirs.iter_mut().enumerate().take(CHOSEN) {
+        let mut best = all.lead(&mut work, true, [mine, *plan], few, class);
+        for rank in 0..all.blind.others(1, *plan).len() {
+            let tried = all.blind.others(1, *plan)[rank];
+            let lead = all.lead(&mut work, true, [mine, tried], few, class);
+            if lead < best - 1e-6 {
+                (*plan, best) = (tried, lead);
             }
-        }
-        let before = theirs.clone();
-        for plan in tried {
-            let of = all.leads(&mut work, true, [mine, plan], few);
-            for ((lead, known), to) in of.iter().zip(&mut best).zip(&mut theirs) {
-                if *lead < *known - 1e-6 {
-                    (*known, *to) = (*lead, plan);
-                }
-            }
-        }
-        if theirs == before {
-            break;
         }
     }
-    // then mine, one for all it may hold
+    // (the rarer hands: the best of those plans)
+    let found: Vec<Plan> = theirs.iter().take(CHOSEN).copied().collect();
+    if found.iter().any(|p| *p != found[0]) {
+        for (class, plan) in theirs.iter_mut().enumerate().skip(CHOSEN) {
+            let leads = found
+                .iter()
+                .map(|p| (all.lead(&mut work, true, [mine, *p], few, class), *p));
+            let best = leads.min_by(|a, b| a.0.total_cmp(&b.0));
+            *plan = best.map_or(found[0], |b| b.1);
+        }
+    } else {
+        theirs.fill(found[0]);
+    }
+    // then mine, one for all it may hold: the closest ones are read again with all the situations
     let mut mine = FIRST;
-    for fine in [false, true] {
-        let near = if fine { most } else { few };
-        for rank in 0..all.race.others(0, mine).len() {
-            let tried = all.race.others(0, mine)[rank];
-            let more =
-                all.lead(&mut work, tried, &theirs, few) - all.lead(&mut work, mine, &theirs, few);
-            let better = if fine {
-                more > -CLOSE
-                    && most > few
-                    && all.lead(&mut work, tried, &theirs, near)
-                        > all.lead(&mut work, mine, &theirs, near) + 1e-6
-            } else {
-                more > 1e-6
-            };
-            if better {
-                mine = tried;
-            }
+    let mut seen = vec![(all.over(&mut work, false, mine, &theirs, few), mine)];
+    for rank in 0..all.race.others(0, FIRST).len() {
+        let tried = all.race.others(0, mine)[rank];
+        let lead = all.over(&mut work, false, tried, &theirs, few);
+        if lead > seen[0].0 + 1e-6 {
+            mine = tried;
+            seen.insert(0, (lead, tried));
+        } else {
+            seen.push((lead, tried));
         }
+    }
+    if most > few {
+        seen.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let least = seen[0].0 - NEAR;
+        let near = seen.into_iter().take(3).filter(|s| s.0 >= least);
+        let near = near.map(|(_, plan)| (all.over(&mut work, false, plan, &theirs, most), plan));
+        let best = near.fold(None, |best: Option<(f64, Plan)>, one| match best {
+            Some(known) if known.0 >= one.0 - 1e-6 => Some(known),
+            _ => Some(one),
+        });
+        mine = best.map_or(mine, |b| b.1);
     }
     let mut arrives = [vec![0.0; MOST], vec![0.0; MOST]];
     let mut entries: Vec<Entry> = vec![];
-    for class in 0..theirs.len() {
-        let plans = [mine, theirs[class]];
-        let found = all.arrivals(&mut work, false, plans, most)[class].0;
+    for (class, plan) in theirs.iter().enumerate() {
+        let plans = [mine, *plan];
+        let found = all.arrival(&mut work, false, plans, most, class).0;
+        let of = all.labels.classes[class].clone();
         for (q, sum) in arrives.iter_mut().enumerate() {
-            let at = all.hazards(&mut work, false, q, plans, most);
-            for (x, label) in all.labels.list.iter().enumerate() {
-                if label.class == class {
-                    let mut left = 1.0;
-                    for (sum, h) in sum.iter_mut().zip(&all.known[at].1[x]) {
-                        left *= 1.0 - h;
-                        *sum += label.odds * (1.0 - left);
-                    }
+            let at = all.hazards(&mut work, (q, plans, most, false, class));
+            for (odds, hazard) in &all.known[at].1 {
+                let mut left = 1.0;
+                for (sum, h) in sum.iter_mut().zip(hazard) {
+                    left *= 1.0 - h;
+                    *sum += of.odds * odds * (1.0 - left);
                 }
             }
         }
-        let of = &all.labels.classes[class];
         entries.push(Entry {
             odds: of.odds,
             held: of.held[..all.labels.groups.len()].to_vec(),
             feed: of.feed,
             found,
-            plan: format!("{:?}", theirs[class]),
+            plan: format!("{plan:?}"),
         });
     }
     Row {
