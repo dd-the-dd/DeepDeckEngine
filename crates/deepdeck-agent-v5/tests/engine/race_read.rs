@@ -27,6 +27,13 @@ const SCHOLAR: Printed = (
     "1/1",
     "Delirium — As long as there are four or more card types among cards in your graveyard, this creature gets +2/+2 and has flying.",
 );
+const WARD: Printed = (
+    "Quiet Ward",
+    "Enchantment",
+    "{1}",
+    "",
+    "If a card would be put into an opponent's graveyard from anywhere, exile it instead.",
+);
 const BARGE: Printed = ("Old Barge", "Artifact", "{1}", "", "");
 const OATH: Printed = ("Old Oath", "Enchantment", "{1}", "", "");
 const JOLT: Printed = (
@@ -66,7 +73,11 @@ fn read(mine: &[Printed], theirs: &[Printed], held: &[&str]) -> impl Fn(usize, &
 
 #[test]
 fn a_creature_that_loses_its_counters_is_read_at_its_size_and_at_what_it_becomes() {
-    let of = read(&[SWAMP, SHADE, DIGGER, JOLT], &[SWAMP], &["Fading Husk"]);
+    let of = read(
+        &[SWAMP, SHADE, DIGGER, JOLT],
+        &[SWAMP, WARD],
+        &["Fading Husk"],
+    );
     let husk = of(0, "Fading Husk");
     assert_eq!(husk.body.map(|b| (b.power, b.toughness)), Some((2.0, 2.0)));
     let grows = husk.grows.expect("it grows");
@@ -100,7 +111,7 @@ fn an_answer_is_read_with_what_it_cannot_take() {
     let of = read(
         &[SWAMP, JOLT, CUT],
         &[SWAMP, SCHOLAR, WANDER, GIANT],
-        &["Quick Jolt", "Clean Cut"],
+        &["Quick Jolt", "Clean Cut", "Swamp"],
     );
     assert_eq!(of(0, "Quick Jolt").brake, Some(Brake::Kill { upto: 3.0 }));
     let cut = of(0, "Clean Cut");

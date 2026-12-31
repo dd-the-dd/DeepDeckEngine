@@ -104,7 +104,7 @@ struct Trade {
     /// What it takes goes back to the hand: only its mana and its time are gone.
     back: bool,
     /// It stands in the way of one attacker.
-    wall: Option<Body>,
+    wall: Option<(Body, u8)>,
     /// The first renewal it can be there.
     late: u8,
 }
@@ -318,14 +318,15 @@ impl Answers {
         };
         let card = |c: u8| &table.cards[usize::from(c)];
         let late = |mana: u8| (f64::from(mana) - lands).clamp(0.0, 90.0) as u8;
-        let wall = |body: Body, late: u8| Trade {
-            wall: Some(body),
+        let wall = |body: Body, card: u8, late: u8| Trade {
+            wall: Some((body, card)),
             late,
             ..NOTHING
         };
         if plan.holds > 0 {
             let there = seat.units.iter().filter(|u| !u.body.apart);
-            out.known.extend(there.map(|u| wall(u.body, 0)));
+            out.known
+                .extend(there.map(|u| wall(u.body, u.card.unwrap_or(NOBODY), 0)));
         }
         if plan.strips {
             let there = seat.play.iter().filter_map(|(c, _)| strip(card(*c)));
@@ -344,7 +345,7 @@ impl Answers {
                 .body
                 .filter(|b| plan.holds > 1 && !b.apart && !known.land && castable(known))
             {
-                out.known.push(wall(body, late(known.cost.mana)));
+                out.known.push(wall(body, *c, late(known.cost.mana)));
             }
             if let Some(found) = strip(known).filter(|_| plan.strips) {
                 let late = known.ties.map_or(0, |_| 1);
@@ -359,7 +360,8 @@ impl Answers {
                 .or_else(|| Some((strip(known).filter(|_| plan.strips)?, Cost::default())))
                 .or_else(|| {
                     let body = known.body.filter(|_| plan.holds > 1 && !known.land)?;
-                    castable(known).then_some((wall(body, 0), known.cost))
+                    castable(known)
+                        .then_some((wall(body, u8::try_from(c).unwrap_or(NOBODY), 0), known.cost))
                 });
             let Some((found, cost)) = found else { continue };
             // (the same exchange at the same price is one class)
@@ -373,6 +375,24 @@ impl Answers {
             }
         }
         out
+    }
+}
+
+impl Answers {
+    /// What takes a creature takes what would have blocked too: the best of them it can.
+    fn opened(&mut self, by: Trade) {
+        if !by.board {
+            return;
+        }
+        let walls = self.known.iter().enumerate();
+        let walls = walls.filter_map(|(i, t)| {
+            let (body, card) = t.wall.filter(|_| t.late == 0)?;
+            let taken = body.toughness <= by.upto && !has(by.misses, card);
+            taken.then_some((i, body.power + body.toughness))
+        });
+        if let Some((i, _)) = walls.max_by(|a, b| a.1.total_cmp(&b.1)) {
+            self.known.remove(i);
+        }
     }
 }
 
@@ -427,12 +447,14 @@ impl Sheet {
         let targets = is_target(it, their);
         let now = usize::from(it.units.is_empty());
         let mut away = 0;
+        let mut stops = Answers::new(their, it, other);
         let mut answers: Vec<usize> = vec![];
         for (at, c) in &hand {
             let known = card(c);
             let Some((found, cost)) = trade(known).filter(|_| used(plan, *at) && *at < 31) else {
                 continue;
             };
+            stops.opened(found);
             answers.push(*at);
             if found.board && !targets || both(known) {
                 continue;
@@ -609,7 +631,7 @@ impl Sheet {
             locked,
             drawn_steps: usize::from(begun.is_some()) + me.top.len().min(2),
             attacked: matches!(begins, Some(Begins::After { .. })),
-            answers: Answers::new(their, it, other),
+            answers: stops,
         };
         out.paces = out
             .threats
@@ -992,7 +1014,7 @@ impl Sheet {
                 let before = if start == 0 { 0.0 } else { dealt[start - 1] };
                 let [new, next] = pace.bodies[h.from];
                 let body = if late > h.from { next } else { new };
-                if let Some(wall) = trade.wall {
+                if let Some((wall, _)) = trade.wall {
                     let free = body.apart || next.flies && !(wall.flies || wall.reaches);
                     if free || body.power <= 0.0 && next.power <= 0.0 {
                         return 0.0;
