@@ -603,6 +603,8 @@ pub fn weigh(net: &Rc<Live>, reader: &Reader, at: &Marking, read: Reading) -> Ir
         let mut grid = Grid::new(net.clone(), reader, at, read);
         Box::new(move |rounds| {
             let whole = grid.reads(rounds, &stop, &late);
+            // (hardly read, a longer horizon says less than a shorter one read whole)
+            let whole = whole && (rounds == 1 || grid.share() > 0.5);
             (whole, grid.told(whole), grid.over())
         })
     };

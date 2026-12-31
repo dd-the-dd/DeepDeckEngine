@@ -6,69 +6,58 @@
 //! picks for each of its own hands, never by the other's. When the odds change the plans are chosen again, never copied: each
 //! public history has its own, over the same positions.
 //!
-//! Solved by regret matching (CFR+, each time guessing that the next gains are the last ones), over every hand and every chance at
-//! its own weight. What each side could still gain by the best reply is measured (`slack`): the value is between the two.
+//! The plans are found by `solve`, over every hand and every chance at its own weight. What each side could still gain by the best
+//! reply is measured (`slack`): the value is between the two.
 //!
 //! A horizon (the end of this turn, then of the next one) has an answer once all of it is read.
 
-use super::game::{LAST, Reading, SOLVED, off};
-use super::hands::{Event, Hands, Moved, Went, orders};
+use super::game::{Reading, off};
+use super::hands::{Event, Hands, Went, orders};
 use super::read::Reader;
 use super::search::table::{Cards, Change, How, Step, Table, To, Top};
 use super::search::{Proven, Search};
-use deepdeck_net::{Ir, Live, Map, Marking, Sym, ir, sym};
-use rustc_hash::{FxHashMap, FxHasher};
+use super::solve::{Edge, Given, Kind, Known, Leaf, Plans, Solved};
+use deepdeck_net::{Ir, Live, Map, Marking, MarkingKey, Sym, ir, marking_key, sym};
+use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
+use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::Instant;
 
-/// How many improvements between two measures of what is left to gain.
-const BETWEEN: usize = 25;
-/// A way back to a position already passed: worth nothing to either side.
-const CUT: u32 = u32::MAX;
-
-struct Edge {
-    to: u32,
-    /// By side, what becomes of its hands. None: each stays itself.
-    by: [Option<Rc<Moved>>; 2],
-}
 struct Act {
     name: Sym,
     edges: Vec<Edge>,
-}
-#[derive(Clone)]
-enum Kind {
-    Open,
-    /// The same worth for all the hands.
-    End(f64),
-    /// By hand of mine, then of theirs.
-    Grid(Rc<Vec<f64>>),
-    /// All the edges of its single act happen, each at its odds.
-    Chance,
-    Choice(usize),
 }
 struct Node {
     at: u32,
     sets: [u32; 2],
     pools: [u32; 2],
     told: u64,
-    kind: Kind,
+    /// None: not read yet.
+    kind: Option<Kind>,
     acts: Vec<Act>,
+    /// Only its first move is read, the one that lets things go on.
+    half: bool,
+    /// Too many hands to follow further: it keeps what it was worth, and counts as not read.
+    shut: bool,
+    plan: Box<[f64]>,
 }
 
-/// The two plans found and what they are worth, by node and hand; won less lost.
-#[derive(Default)]
-struct Solved {
-    plan: Vec<Vec<f64>>,
-    slack: [f64; 2],
-    /// By move at the start, what it is worth to the hand I hold; no number: it cannot make it.
-    moves: Vec<f64>,
-    each: f64,
-    rounds: usize,
-    cut: usize,
-    /// How much of what the plans lead to is a game over.
-    over: f64,
-}
+/// A position, then by side the hands (a set of them, or one) and what is left of the list.
+type Pairs = (u32, [u32; 2], [u32; 2]);
+/// A hand nobody names: its odds are those of what is left of the list.
+const ANY: u32 = u32::MAX;
+/// So many hands of mine have each its own estimates at an end; when there are more, only what the hand I hold can become does,
+/// and the others share those of a hand nobody names.
+const ROWS: usize = 16;
+/// The pairs of hands of all the ends, at most: half a gigabyte.
+const CELLS: usize = 10_000_000;
+/// The hands of all the positions, at most: some lists of as many numbers.
+const HELD: usize = 15_000_000;
+/// How often a move the plans leave out is read all the same.
+const TRIES: f64 = 0.1;
+/// The plans are improved so many times each time more is read, at most.
+const BETWEEN: usize = 25;
 
 pub struct Grid<'a> {
     reader: &'a Reader,
@@ -79,9 +68,38 @@ pub struct Grid<'a> {
     /// By side and rank, the cards nobody had shown at the start.
     all: [Vec<i64>; 2],
     nodes: Vec<Node>,
-    left: Vec<u32>,
+    left: VecDeque<u32>,
     known: FxHashMap<u64, u32>,
-    grids: FxHashMap<(u32, [u32; 2], [u32; 2]), Rc<Vec<f64>>>,
+    /// The ends to be given an estimate: the position, the hands there may be, what is left of the lists; and their worth.
+    ends: Vec<Pairs>,
+    grids: FxHashMap<Pairs, u32>,
+    leaves: Vec<Leaf>,
+    /// By row of a leaf, the hand of mine it is for (`ANY`: the others, not named).
+    rows: Vec<Vec<u32>>,
+    /// By end, its worth as long as it has no estimate: that of the position it was found from.
+    lent: Vec<f64>,
+    lends: f64,
+    /// The estimates by pair of hands, and by what the leaf is given: these are kept when the hands are made again.
+    pairs: FxHashMap<Pairs, f64>,
+    values: FxHashMap<MarkingKey, Option<f64>>,
+    /// By all that an estimate reads, for the positions that differ in nothing else.
+    readings: FxHashMap<u64, Option<f64>>,
+    asked: usize,
+    /// By move at the start of the hand I hold, how much of what follows is read.
+    shares: Vec<f64>,
+    /// How much less and how much more each may be worth by what is not read.
+    more: Vec<[f64; 2]>,
+    /// What reading has changed so far, and what it took, as sums and numbers: a first estimate, a better one, the other moves of
+    /// a position.
+    change: [(f64, f64); 3],
+    took: [(f64, f64); 3],
+    cells: usize,
+    held: usize,
+    /// The positions just read with all their moves, and what each was worth before.
+    widened: Vec<(u32, f64)>,
+    older: Vec<(u32, f64)>,
+    /// Nothing is left to read.
+    done: bool,
     prior: [Vec<f64>; 2],
     /// Which of my hands is the one I hold.
     mine: usize,
@@ -112,9 +130,27 @@ impl<'a> Grid<'a> {
             hands: Default::default(),
             all: Default::default(),
             nodes: vec![],
-            left: vec![],
+            left: VecDeque::new(),
             known: FxHashMap::default(),
+            ends: vec![],
             grids: FxHashMap::default(),
+            leaves: vec![],
+            rows: vec![],
+            lent: vec![],
+            lends: 0.0,
+            pairs: FxHashMap::default(),
+            values: FxHashMap::default(),
+            readings: FxHashMap::default(),
+            asked: 0,
+            took: Default::default(),
+            cells: 0,
+            held: 0,
+            widened: vec![],
+            older: vec![],
+            done: false,
+            shares: vec![],
+            more: vec![],
+            change: Default::default(),
             prior: Default::default(),
             mine: 0,
             solved: None,
@@ -137,14 +173,26 @@ impl<'a> Grid<'a> {
         }
         let (root, cards, tops) = self.table.begins();
         (self.nodes, self.left, self.solved) = Default::default();
+        (self.widened, self.older) = Default::default();
         (self.known, self.grids, self.stuck) = Default::default();
         (
-            self.opened,
-            self.merged,
-            self.valued,
-            self.unread,
-            self.lost,
-        ) = (0, 0, 0, 0, 0);
+            self.ends,
+            self.leaves,
+            self.rows,
+            self.pairs,
+            self.shares,
+            self.lent,
+            self.lends,
+            self.cells,
+            self.held,
+            self.done,
+        ) = Default::default();
+        (self.opened, self.merged, self.lost) = (0, 0, 0);
+        if new {
+            (self.valued, self.unread) = (0, 0);
+            (self.values, self.readings, self.asked) = Default::default();
+            (self.change, self.took) = Default::default();
+        }
         let (mut sets, mut pools) = ([0; 2], [0; 2]);
         for i in 0..2 {
             let matters = std::mem::take(&mut self.hands[i].matters);
@@ -193,13 +241,24 @@ impl<'a> Grid<'a> {
         }
         let here = self.table.seen(at);
         let kind = match here.over {
-            Some(value) => Kind::End(value),
-            None if here.last => Kind::Grid(self.estimates(at, sets, pools)),
+            Some(value) => Some(Kind::End(value)),
+            None if here.last => {
+                let next = self.ends.len() as u32;
+                let id = *self.grids.entry((at, sets, pools)).or_insert(next);
+                if id == next {
+                    self.ends.push((at, sets, pools));
+                    self.lent.push(self.lends);
+                }
+                Some(Kind::Grid(id))
+            }
             None => {
-                self.left.push(id);
-                Kind::Open
+                self.left.push_back(id);
+                None
             }
         };
+        self.held += (0..2)
+            .map(|i| self.hands[i].set(sets[i]).len())
+            .sum::<usize>();
         self.nodes.push(Node {
             at,
             sets,
@@ -207,64 +266,62 @@ impl<'a> Grid<'a> {
             told,
             kind,
             acts: vec![],
+            half: false,
+            shut: false,
+            plan: Box::default(),
         });
         id
     }
 
-    /// The estimate for each pair of hands. A card whose cell is of several names is not named: its odds are those of the list.
-    fn estimates(&mut self, at: u32, sets: [u32; 2], pools: [u32; 2]) -> Rc<Vec<f64>> {
-        if let Some(known) = self.grids.get(&(at, sets, pools)) {
-            return known.clone();
+    /// The estimate for this pair of hands. A card whose cell is of several names is not named: its odds are those of the list, and so
+    /// are all those of a hand that is not named.
+    fn estimate(&mut self, pair: Pairs) -> f64 {
+        if let Some(known) = self.pairs.get(&pair) {
+            return *known;
         }
         let began = Instant::now();
-        let sides = [0, 1].map(|i| {
+        let (at, classes, pools) = pair;
+        let mut m = self.table.seen(at).at.clone();
+        for i in 0..2 {
             let hands = &self.hands[i];
             let (q, names) = (self.reader.player(i), self.reader.names(i));
-            let of = |id: &u32| {
-                let class = hands.class(*id);
-                let mut out: Vec<(Sym, f64)> = vec![];
-                for (k, copies) in self.all[i].iter().enumerate() {
-                    let (cell, [hand, library]) = (hands.cell(k), self.table.place(i, k));
-                    if hands.many(cell) {
-                        out.push((library, *copies as f64));
-                        continue;
-                    }
-                    let held = i64::from(class.hand[cell]);
-                    out.push((hand, held as f64));
-                    out.push((library, (hands.pool(pools[i])[cell] - held) as f64));
+            let class = (classes[i] != ANY).then(|| hands.class(classes[i]));
+            for (k, copies) in self.all[i].iter().enumerate() {
+                let (cell, [hand, library]) = (hands.cell(k), self.table.place(i, k));
+                if hands.many(cell) {
+                    m.set(library, *copies as f64);
+                    continue;
                 }
-                for (d, cell) in class
-                    .top
-                    .iter()
-                    .enumerate()
-                    .filter(|t| !hands.many(usize::from(*t.1)))
-                {
-                    let name = names[usize::from(hands.stands[usize::from(*cell)])];
-                    out.push((sym!("top:{q}:{}:{name}", d + 1), 1.0));
-                }
-                out.retain(|c| c.1 > 0.0);
-                out
-            };
-            hands.set(sets[i]).iter().map(of).collect::<Vec<_>>()
-        });
-        let here = &self.table.seen(at).at;
-        let mut out = Vec::with_capacity(sides[0].len() * sides[1].len());
-        for mine in &sides[0] {
-            let mut half = here.clone();
-            mine.iter().for_each(|(p, n)| half.set(*p, *n));
-            for theirs in &sides[1] {
-                let mut m = half.clone();
-                theirs.iter().for_each(|(p, n)| m.set(*p, *n));
-                let value = self.table.estimate(&m);
-                self.unread += usize::from(value.is_none());
-                out.push(value.unwrap_or(0.0));
+                let held = class.map_or(0, |class| i64::from(class.hand[cell]));
+                m.set(hand, held as f64);
+                m.set(library, (hands.pool(pools[i])[cell] - held) as f64);
+            }
+            let top = class.map_or(&[][..], |class| &class.top);
+            for (d, cell) in top
+                .iter()
+                .enumerate()
+                .filter(|t| !hands.many(usize::from(*t.1)))
+            {
+                let name = names[usize::from(hands.stands[usize::from(*cell)])];
+                m.set(sym!("top:{q}:{}:{name}", d + 1), 1.0);
             }
         }
-        self.valued += out.len();
+        self.asked += 1;
+        let value = *self.values.entry(marking_key(&m)).or_insert_with(|| {
+            let reading = self.table.reading(&m);
+            if let Some(same) = self.readings.get(&reading) {
+                return *same;
+            }
+            let value = self.table.estimate(&m);
+            self.unread += usize::from(value.is_none());
+            self.valued += 1;
+            self.readings.insert(reading, value);
+            value
+        });
+        let value = value.unwrap_or(0.0);
+        self.pairs.insert(pair, value);
         self.seconds[0] += began.elapsed().as_secs_f64();
-        let out = Rc::new(out);
-        self.grids.insert((at, sets, pools), out.clone());
-        out
+        value
     }
 
     fn shown(&self, i: usize) -> bool {
@@ -351,8 +408,10 @@ impl<'a> Grid<'a> {
         out
     }
 
-    fn open(&mut self, id: u32) {
+    /// `wide`: all the moves. Else only the first one where there are others: it says what comes when nobody does more.
+    fn open(&mut self, id: u32, wide: bool) {
         self.opened += 1;
+        let mut half = false;
         let (at, pools) = (self.nodes[id as usize].at, self.nodes[id as usize].pools);
         let step = self.table.step(at);
         const NONE: [Vec<Change>; 2] = [vec![], vec![]];
@@ -365,7 +424,10 @@ impl<'a> Grid<'a> {
         match &*step {
             Step::Stuck(place) => {
                 *self.stuck.entry(*place).or_insert(0) += 1;
-                self.nodes[id as usize].kind = Kind::End(0.0);
+                // (not read by this search: it keeps what it was worth, and is not counted as read)
+                let node = &mut self.nodes[id as usize];
+                node.kind = Some(Kind::End(self.lends));
+                (node.half, node.shut) = (true, true);
                 return;
             }
             Step::On(to) => acts.push(Act {
@@ -374,17 +436,29 @@ impl<'a> Grid<'a> {
             }),
             Step::Choice { side, moves, quiet } => {
                 whose = Some(*side);
-                for one in moves {
+                let paid = |needs: &Cards| Change {
+                    needs: needs.clone(),
+                    ..Change::default()
+                };
+                let first = moves.first().is_some_and(|m| {
+                    let free = |c: &Change| c.needs.is_empty() && c.looks.is_empty();
+                    m.unless.is_empty() && m.to.or.is_none() && m.to.change.iter().all(free)
+                });
+                for one in moves.iter().skip(1).filter(|_| first && !wide) {
+                    let event = Event::Do {
+                        change: one.to.change[*side].clone(),
+                        also: vec![],
+                        not: one.unless.iter().map(paid).collect(),
+                    };
+                    half |= one.to.or.is_some() || !self.happens(id, *side, vec![event]).is_empty();
+                }
+                for one in moves.iter().take(if half { 1 } else { usize::MAX }) {
                     let told = if moves.len() > 1 {
                         self.hears(id, *side, one.name)
                     } else {
                         told
                     };
                     let mut not = NONE;
-                    let paid = |needs: &Cards| Change {
-                        needs: needs.clone(),
-                        ..Change::default()
-                    };
                     not[*side].extend(one.unless.iter().map(paid));
                     let edges = self.leads(id, &one.to, told, &NONE, &not);
                     acts.push(Act {
@@ -393,7 +467,7 @@ impl<'a> Grid<'a> {
                     });
                 }
                 acts.retain(|a| !a.edges.is_empty());
-                if let (Some(quiet), true) = (quiet, self.shown(*side) && acts.len() < 2) {
+                if let (Some(quiet), true) = (quiet, self.shown(*side) && acts.len() < 2 && !half) {
                     acts = vec![Act {
                         name: sym!("on"),
                         edges: self.leads(id, quiet, told, &NONE, &NONE),
@@ -499,6 +573,18 @@ impl<'a> Grid<'a> {
                 }
             }
         }
+        if self.hands.iter().any(|h| h.crowd) {
+            self.hands.iter_mut().for_each(|h| h.crowd = false);
+
+            *self
+                .stuck
+                .entry(sym!("too many hands after a card"))
+                .or_insert(0) += 1;
+            let node = &mut self.nodes[id as usize];
+            node.kind = node.kind.take().or(Some(Kind::End(self.lends)));
+            (node.half, node.shut) = (true, true);
+            return;
+        }
         // (each hand has a move, or something happens to it)
         for i in 0..2 {
             let size = self.hands[i].set(self.nodes[id as usize].sets[i]).len();
@@ -512,170 +598,333 @@ impl<'a> Grid<'a> {
             self.lost += met.iter().filter(|m| !**m).count();
         }
         let node = &mut self.nodes[id as usize];
-        node.kind = match whose {
+        node.kind = Some(match whose {
             _ if acts.is_empty() => Kind::End(0.0),
             Some(side) if acts.len() > 1 => Kind::Choice(side),
             _ => Kind::Chance,
-        };
+        });
         node.acts = acts;
+        node.half = half;
     }
 
-    /// Reads all there is up to this horizon, then solves it: false when `stop` came first, and nothing can be said of it.
+    /// Reads up to this horizon what counts most first, until `stop` comes or all is read (`done`). A position nobody has read all
+    /// the moves of is worth what comes when nobody does more: the estimate at the end of it. False: nothing can be said.
     pub fn reads(&mut self, rounds: u8, stop: &dyn Fn() -> bool, late: &dyn Fn() -> bool) -> bool {
         self.rounds = rounds;
         (self.again, self.wasted) = (0, 0);
-        if !self.begins(true) {
-            *self.stuck.entry(sym!("too many hands")).or_insert(0) += 1;
-            return false;
-        }
-        let began = Instant::now();
-        let before = self.table.seconds + self.seconds[0];
-        let whole = loop {
+        let mut more = self.begins(true);
+        let mut spent = 0.0;
+        while more {
+            if !self.follows(late) {
+                return false;
+            }
             if self.hands.iter().any(|h| h.more) {
                 self.again += 1;
                 self.wasted += self.opened;
-                if !self.begins(false) {
-                    *self.stuck.entry(sym!("too many hands")).or_insert(0) += 1;
-                    break false;
-                }
-            }
-            if stop() || self.nodes.len() >= self.read.positions {
-                break false;
-            }
-            let Some(id) = self.left.pop() else {
-                break true;
-            };
-            self.open(id);
-        };
-        self.seconds[1] +=
-            began.elapsed().as_secs_f64() - (self.table.seconds + self.seconds[0] - before);
-        if whole {
-            let began = Instant::now();
-            self.solve(late);
-            self.seconds[2] += began.elapsed().as_secs_f64();
-        }
-        whole
-    }
-
-    pub fn over(&self) -> bool {
-        self.valued == 0 && self.stuck.is_empty() && self.left.is_empty()
-    }
-
-    fn solve(&mut self, late: &dyn Fn() -> bool) {
-        let odds = self.prior[0][self.mine];
-        let mut flat = Flat::new(
-            &mut self.nodes,
-            &self.hands,
-            [&self.prior[0], &self.prior[1]],
-        );
-        let mut now = flat.even();
-        let mut regret: Vec<Vec<f64>> = now.iter().map(|p| vec![0.0; p.len()]).collect();
-        let mut sum = regret.clone();
-        let mut found = Solved::default();
-        for round in 1.. {
-            for side in 0..2 {
-                flat.brings(&now);
-                let before = now.clone();
-                let weight = (round * round) as f64;
-                flat.weighs(
-                    side,
-                    &mut |node, values, worth, own| {
-                        let acts = values.len() / worth.len();
-                        let (plan, regret, sum) =
-                            (&mut now[node], &mut regret[node], &mut sum[node]);
-                        for c in 0..worth.len() {
-                            let of = c * acts..(c + 1) * acts;
-                            let mut all = 0.0;
-                            for a in of.clone().filter(|a| !values[*a].is_nan()) {
-                                sum[a] += weight * own[c] * plan[a];
-                                let gain = values[a] - worth[c];
-                                regret[a] = (regret[a] + gain).max(0.0);
-                                plan[a] = (regret[a] + gain).max(0.0);
-                                all += plan[a];
-                            }
-                            let some =
-                                values[of.clone()].iter().filter(|v| !v.is_nan()).count() as f64;
-                            for a in of.filter(|a| !values[*a].is_nan()) {
-                                plan[a] = if all > 0.0 { plan[a] / all } else { 1.0 / some };
-                            }
-                        }
-                    },
-                    Some(&before),
-                );
-            }
-            if round % BETWEEN != 0 {
+                more = self.begins(false);
                 continue;
             }
-            let plan = flat.shares(&sum);
-            flat.brings(&plan);
-            let mut slack = [0.0; 2];
-            let mut each = 0.0;
-            let mut moves = vec![];
-            let mine = self.mine;
-            for side in 0..2 {
-                let value = flat.weighs(side, &mut |_, _, _, _| {}, Some(&plan));
-                let mut first = |node: usize, values: &[f64], worth: &[f64], _: &[f64]| {
-                    if node == 0 && side == 0 {
-                        moves = values
-                            .chunks(values.len() / worth.len())
-                            .nth(mine)
-                            .unwrap_or(&[])
-                            .to_vec();
-                    }
-                };
-                let reply = flat.weighs(side, &mut first, None);
-                let gains = reply[0]
-                    .iter()
-                    .zip(&value[0])
-                    .map(|(a, b)| (a - b).max(0.0));
-                let gains: Vec<f64> = gains.collect();
-                slack[side] = gains
-                    .iter()
-                    .zip(&self.prior[side])
-                    .map(|(g, p)| g * p)
-                    .sum();
-                if side == 0 {
-                    each = gains[mine];
+            let began = Instant::now();
+            let given = self.nodes.iter().map(|n| Given {
+                kind: n.kind.clone().unwrap_or(Kind::End(0.0)),
+                hands: [0, 1].map(|i| self.hands[i].set(n.sets[i]).len()),
+                acts: n.acts.iter().map(|a| &a.edges[..]).collect(),
+                half: n.half || n.kind.is_none(),
+                plan: &n.plan,
+            });
+            let given: Vec<Given> = given.collect();
+            let mut plans = Plans::new(&given, [&self.prior[0], &self.prior[1]]);
+            drop(given);
+            self.lays(&mut plans);
+            // (as long on the plans as on reading)
+            let share = f64::max(0.05, 0.7 * spent);
+            let hurry = || began.elapsed().as_secs_f64() > share || stop() || late();
+            let mut solved = plans.solve(&self.leaves, self.mine, BETWEEN, &hurry);
+            // (what a new move leads to has its first estimates one reading later)
+            let before = std::mem::replace(&mut self.older, std::mem::take(&mut self.widened));
+            for (id, before) in before {
+                let now = f64::from(solved.worth[id as usize]);
+                if !now.is_nan() {
+                    self.change[2] = (
+                        self.change[2].0 + (now - before).abs(),
+                        self.change[2].1 + 1.0,
+                    );
                 }
             }
-            let ends = off(slack, each, odds) < SOLVED || round >= LAST || late();
-            if ends
-                || found.rounds == 0
-                || off(slack, each, odds) < off(found.slack, found.each, odds)
-            {
-                found = Solved {
-                    over: flat.over(),
-                    plan,
-                    moves,
-                    slack,
-                    each,
-                    rounds: round,
-                    cut: flat.cut,
-                };
+            self.shares = vec![0.0; self.nodes[0].acts.len().max(1)];
+            self.more = vec![[2.0; 2]; self.shares.len()];
+            self.solved = Some(solved);
+            self.reads_shares(&mut plans);
+            let order = self.order(&mut plans);
+            self.done = order.is_empty() && !self.nodes.iter().any(|n| n.shut);
+            if order.is_empty() || stop() {
+                solved = plans.solve(&self.leaves, self.mine, usize::MAX, late);
+                self.solved = Some(solved);
+                self.reads_shares(&mut plans);
+                self.seconds[3] = plans.grids(&self.leaves);
+                self.seconds[2] += began.elapsed().as_secs_f64();
+                return true;
             }
-            if ends {
+            for (id, plan) in plans.found() {
+                self.nodes[id as usize].plan = plan.into();
+            }
+            drop(plans);
+            self.seconds[2] += began.elapsed().as_secs_f64();
+            let began = Instant::now();
+            for (_, leaf, of) in order {
+                if began.elapsed().as_secs_f64() > share
+                    || stop()
+                    || self.hands.iter().any(|h| h.more)
+                {
+                    break;
+                }
+                let one = Instant::now();
+                let what = if leaf == u32::MAX {
+                    self.widens(of, late)
+                } else {
+                    self.values(leaf as usize, of as usize)
+                };
+                self.took[what] = (
+                    self.took[what].0 + one.elapsed().as_secs_f64(),
+                    self.took[what].1 + 1.0,
+                );
+            }
+            spent += began.elapsed().as_secs_f64();
+        }
+        *self.stuck.entry(sym!("too many hands")).or_insert(0) += 1;
+        false
+    }
+
+    /// Goes on to the end from all the positions just found.
+    fn follows(&mut self, late: &dyn Fn() -> bool) -> bool {
+        let began = Instant::now();
+        let before = self.table.seconds;
+        while let Some(id) = self.left.pop_front() {
+            if late() {
+                return false;
+            }
+            if self.held >= HELD {
+                *self.stuck.entry(sym!("too many positions")).or_insert(0) = 1;
+                let node = &mut self.nodes[id as usize];
+                node.kind = Some(Kind::End(self.lends));
+                (node.half, node.shut) = (true, true);
+                continue;
+            }
+            self.open(id, false);
+            if self.hands.iter().any(|h| h.more) {
                 break;
             }
         }
-        self.seconds[3] = flat.grids();
-        self.solved = Some(found);
+        self.seconds[1] += began.elapsed().as_secs_f64() - (self.table.seconds - before);
+        true
+    }
+    /// All the moves of a position of which one was read.
+    fn widens(&mut self, id: u32, late: &dyn Fn() -> bool) -> usize {
+        let worth = self
+            .solved
+            .as_ref()
+            .map_or(f32::NAN, |s| s.worth[id as usize]);
+        if !worth.is_nan() {
+            self.lends = f64::from(worth);
+            self.widened.push((id, self.lends));
+        }
+        self.open(id, true);
+        self.follows(late);
+        2
+    }
+
+    /// The rows of the ends found since, or that the hand I hold comes to in another way.
+    fn lays(&mut self, plans: &mut Plans) {
+        let becomes = plans.becomes(self.mine, self.ends.len());
+        for (end, mine) in becomes.into_iter().enumerate() {
+            let (at, sets, pools) = self.ends[end];
+            let set = self.hands[0].set(sets[0]);
+            let few = set.len() <= ROWS;
+            let own = (0..set.len()).filter(|c| few || mine.get(*c) == Some(&true));
+            let own: Vec<usize> = own.collect();
+            let mut rows: Vec<u32> = own.iter().map(|c| set[*c]).collect();
+            if own.len() < set.len() {
+                rows.push(ANY);
+            }
+            if self.rows.get(end) == Some(&rows) {
+                continue;
+            }
+            let mut row = vec![own.len() as u32; set.len()];
+            own.iter().enumerate().for_each(|(r, c)| row[*c] = r as u32);
+            let hers = self.hands[1].set(sets[1]);
+            let mut leaf = Leaf {
+                row,
+                theirs: hers.len(),
+                worth: vec![],
+                known: vec![],
+                between: self.table.between(at),
+            };
+            for mine in &rows {
+                let rough = self.pairs.get(&(at, [*mine, ANY], pools));
+                for theirs in hers.iter() {
+                    let (worth, known) =
+                        match (self.pairs.get(&(at, [*mine, *theirs], pools)), rough) {
+                            (Some(read), _) => (*read, Known::Read),
+                            (None, Some(rough)) => (*rough, Known::Roughly),
+                            (None, None) => (self.lent[end], Known::No),
+                        };
+                    leaf.worth.push(worth);
+                    leaf.known.push(known);
+                }
+            }
+            self.cells += leaf.worth.len();
+            if end < self.leaves.len() {
+                self.cells -= self.leaves[end].worth.len();
+                (self.leaves[end], self.rows[end]) = (leaf, rows);
+            } else {
+                self.leaves.push(leaf);
+                self.rows.push(rows);
+            }
+        }
+    }
+
+    /// Whether a later horizon has nothing to add, or is not to be read yet.
+    pub fn over(&self) -> bool {
+        !self.done || (self.ends.is_empty() && self.stuck.is_empty())
+    }
+    /// How much of what follows my moves is read, the least of those that may still be the best.
+    pub fn share(&self) -> f64 {
+        let all = self.contenders().into_iter().map(|a| self.shares[a]);
+        all.fold(1.0, f64::min)
+    }
+
+    /// The moves of the hand I hold that may still be the best one: the most it can be is not under the least of another, by the
+    /// present plans.
+    fn contenders(&self) -> Vec<usize> {
+        let Some(solved) = &self.solved else {
+            return vec![];
+        };
+        if solved.moves.is_empty() {
+            return vec![0];
+        }
+        let of = |a: usize, k: usize, sign: f64| solved.moves[a].1 + sign * self.more[a][k];
+        let there: Vec<usize> = (0..solved.moves.len())
+            .filter(|a| !solved.moves[*a].1.is_nan())
+            .collect();
+        let best = there
+            .iter()
+            .map(|a| of(*a, 0, -1.0))
+            .fold(f64::NEG_INFINITY, f64::max);
+        there
+            .into_iter()
+            .filter(|a| of(*a, 1, 1.0) >= best)
+            .collect()
+    }
+
+    fn reads_shares(&mut self, plans: &mut Plans) {
+        let acts: Vec<usize> = (0..self.shares.len()).collect();
+        let (mut shares, mut more) = (vec![], vec![]);
+        plans.leads(&self.leaves, self.mine, 0.0, &acts, &mut |lead| {
+            shares.push(lead.read);
+            more.push(lead.more);
+        });
+        shares.truncate(acts.len());
+        (self.shares, self.more) = (shares, more);
+    }
+
+    /// What is left to read, first what can still change most which of my moves is the best: the odds to come there after the move
+    /// that leads there most, times what reading such a thing has changed so far, by the time it took. By leaf and pair of hands
+    /// (the first of a row: a hand of theirs not named), or by position when there is no leaf.
+    fn order(&mut self, plans: &mut Plans) -> Vec<(f32, u32, u32)> {
+        let mut due: Vec<Vec<f64>> = self
+            .leaves
+            .iter()
+            .map(|l| vec![0.0; l.worth.len()])
+            .collect();
+        let mut halves = vec![0.0; self.nodes.len()];
+        let most = |due: &mut [f64], odds: &[f64]| {
+            due.iter_mut().zip(odds).for_each(|(d, o)| *d = d.max(*o))
+        };
+        plans.leads(
+            &self.leaves,
+            self.mine,
+            TRIES,
+            &self.contenders(),
+            &mut |lead| {
+                due.iter_mut()
+                    .zip(lead.cells)
+                    .for_each(|(due, odds)| most(due, odds));
+                most(&mut halves, lead.halves);
+            },
+        );
+        // (as if each had once changed everything: a few that changed nothing do not say that none ever will)
+        let gain = [0, 1, 2].map(|k| {
+            let ((change, n), (took, times)) = (self.change[k], self.took[k]);
+            (change + 1.0) / (n + 1.0) / ((took + 1e-3) / (times + 1.0))
+        });
+        let mut order: Vec<(f32, u32, u32)> = vec![];
+        for (l, leaf) in self.leaves.iter().enumerate() {
+            let wide = (leaf.between[1] - leaf.between[0]) / 2.0;
+            for (row, known) in leaf.known.chunks(leaf.theirs).enumerate() {
+                let from = row * leaf.theirs;
+                let due = &due[l][from..][..leaf.theirs];
+                if known.contains(&Known::No) {
+                    let due = wide * gain[0] * due.iter().sum::<f64>();
+                    order.push((due as f32, l as u32, from as u32));
+                } else {
+                    let left = known
+                        .iter()
+                        .zip(due)
+                        .enumerate()
+                        .filter(|(_, k)| *k.0 != Known::Read);
+                    let left = left.map(|(c, (_, due))| {
+                        ((wide * gain[1] * due) as f32, l as u32, (from + c) as u32)
+                    });
+                    order.extend(left);
+                }
+            }
+        }
+        // (what I do now is first worth what comes when I do nothing)
+        let first = self.nodes[0].half && !order.is_empty();
+        if self.cells < CELLS && self.held < HELD && self.nodes.len() < self.read.positions {
+            let half = self.nodes.iter().enumerate();
+            let half = half.filter(|n| n.1.half && !n.1.shut && !first);
+            order.extend(half.map(|(id, _)| ((gain[2] * halves[id]) as f32, u32::MAX, id as u32)));
+        } else if self.nodes.iter().any(|n| n.half) {
+            *self.stuck.entry(sym!("too many positions")).or_insert(0) = 1;
+        }
+        order.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+        order
+    }
+
+    /// The estimate for this pair of hands of a leaf, or the first one for its row.
+    fn values(&mut self, l: usize, cell: usize) -> usize {
+        let (at, sets, pools) = self.ends[l];
+        let size = self.leaves[l].theirs;
+        let (row, c) = (cell / size, cell % size);
+        let first = self.leaves[l].known[cell] == Known::No;
+        let mine = self.rows[l][row];
+        let hers = self.hands[1].set(sets[1]);
+        // (one hand of theirs: nothing to be rough about)
+        let (cells, known, theirs) = match first && size > 1 {
+            true => (row * size..(row + 1) * size, Known::Roughly, ANY),
+            false => (cell..cell + 1, Known::Read, hers[c]),
+        };
+        let value = self.estimate((at, [mine, theirs], pools));
+        let leaf = &mut self.leaves[l];
+        let change = &mut self.change[usize::from(!first)];
+        *change = (change.0 + (value - leaf.worth[cell]).abs(), change.1 + 1.0);
+        for cell in cells {
+            (leaf.worth[cell], leaf.known[cell]) = (value, known);
+        }
+        usize::from(!first)
     }
 
     /// My moves with my real hand, the best first: the odds my plan gives each, and my chance to win after it, answering their plan the
-    /// best I can.
-    pub fn moves(&self) -> Vec<(Sym, f64, f64)> {
+    /// best I can; and how much of what follows is read.
+    pub fn moves(&self) -> Vec<(Sym, f64, f64, f64)> {
         let (Some(solved), Some(root)) = (&self.solved, self.nodes.first()) else {
             return vec![];
         };
-        if !matches!(root.kind, Kind::Choice(0)) {
-            return vec![];
-        }
-        let acts = root.acts.len();
-        let plan = &solved.plan[0][self.mine * acts..(self.mine + 1) * acts];
-        let all = root.acts.iter().zip(plan).zip(&solved.moves);
-        let all = all.filter(|(_, value)| !value.is_nan());
-        let mut out: Vec<(Sym, f64, f64)> = all
-            .map(|((act, odds), value)| (act.name, *odds, (value + 1.0) / 2.0))
+        let all = root.acts.iter().zip(&solved.moves).zip(&self.shares);
+        let all = all.filter(|((_, (_, value)), _)| !value.is_nan());
+        let mut out: Vec<(Sym, f64, f64, f64)> = all
+            .map(|((act, (odds, value)), read)| (act.name, *odds, (value + 1.0) / 2.0, *read))
             .collect();
         out.sort_by(|a, b| b.2.total_cmp(&a.2));
         out
@@ -689,6 +938,12 @@ impl<'a> Grid<'a> {
             let names = self.reader.names(i).iter().zip(&self.hands[i].matters);
             list(names.filter(|n| *n.1).map(|n| Ir::from(*n.0)).collect())
         });
+        let different: FxHashSet<u64> = self
+            .readings
+            .values()
+            .flatten()
+            .map(|v| v.to_bits())
+            .collect();
         let stuck = self.stuck.iter().map(|(p, n)| (*p, Ir::from(*n)));
         let sizes = self
             .nodes
@@ -704,305 +959,32 @@ impl<'a> Grid<'a> {
         let edges: usize = edges
             .map(|e| e.by.iter().flatten().map(|by| by.from.len()).sum::<usize>())
             .sum();
-        let ends = |n: &&Node| matches!(n.kind, Kind::Grid(_));
+        let ends = |n: &&Node| matches!(n.kind, Some(Kind::Grid(_)));
         let seconds = ir!({"net": self.table.seconds, "estimates": self.seconds[0], "hands": self.seconds[1],
             "plans": self.seconds[2], "gridsOnce": self.seconds[3]});
-        let out = ir!({"horizon": i64::from(self.rounds), "finished": whole, "opened": self.opened as i64,
-            "positions": self.nodes.len() as i64, "waiting": self.left.len() as i64, "valued": self.valued as i64,
+        let out = ir!({"horizon": i64::from(self.rounds), "finished": self.done, "opened": self.opened as i64,
+            "positions": self.nodes.len() as i64, "waiting": self.nodes.iter().filter(|n| n.half).count() as i64, "valued": self.valued as i64,
             "unread": self.unread as i64, "merged": self.merged as i64, "lost": self.lost as i64,
             "stuck": Ir::map(stuck.collect::<Vec<_>>()), "again": self.again as i64, "wasted": self.wasted as i64,
             "matters": list(matters.to_vec()), "myHandOdds": self.prior[0].get(self.mine).copied().unwrap_or(0.0),
-            "public": self.table.len() as i64, "publicRead": self.table.read() as i64, "grid": list(most.to_vec()),
+            "change": list(self.change.map(|(sum, n)| share(sum / n.max(1.0) / 2.0)).to_vec()),
+            "cells": self.cells as i64, "asked": self.asked as i64, "differentPositions": self.values.len() as i64,
+            "differentValues": different.len() as i64, "held": self.held as i64, "public": self.table.len() as i64, "publicRead": self.table.read() as i64, "grid": list(most.to_vec()),
             "grids": self.nodes.iter().filter(ends).count() as i64, "apartGrids": self.grids.len() as i64,
-            "moved": edges as i64, "time": seconds});
+            "took": list(self.took.map(|(sum, n)| Ir::from(sum / n.max(1.0))).to_vec()), "moved": edges as i64, "time": seconds});
         let Some(solved) = self.solved.as_ref().filter(|_| whole) else {
             return out;
         };
         let moves = self.moves().into_iter();
-        let moves = moves.map(
-            |(name, odds, value)| ir!({"move": name, "odds": share(odds), "value": share(value)}),
+        let moves = moves.map(|(name, odds, value, read)| ir!({"move": name, "odds": share(odds), "value": share(value), "read": share(read)}),
         );
         let odds = self.prior[0][self.mine];
         out.with("moves", list(moves.collect()))
             .with("slack", list(solved.slack.map(|x| share(x / 2.0)).to_vec()))
+            .with("read", share(self.share()))
             .with("off", share(off(solved.slack, solved.each, odds)))
             .with("over", share(solved.over))
             .with("cut", solved.cut as i64)
             .with("rounds", solved.rounds as i64)
     }
-}
-
-/// The nodes in the order they come, with the odds of each hand where they are.
-struct Flat<'n> {
-    nodes: &'n [Node],
-    first_last: Vec<u32>,
-    prior: [&'n [f64]; 2],
-    /// By side and node: the odds that each of its hands comes there, by chance and by its own plan.
-    odds: [Vec<Vec<f64>>; 2],
-    /// By side, node and edge: how much of these odds the edge brings.
-    brought: [Vec<Vec<f64>>; 2],
-    /// By node where a side chooses: by hand and move, whether it can.
-    can: Vec<Vec<bool>>,
-    cut: usize,
-}
-
-/// What is asked at each choice of a side: the node, the worth of each move by hand (no number: it cannot), that of the hand, its odds.
-type Sees<'s> = dyn FnMut(usize, &[f64], &[f64], &[f64]) + 's;
-
-fn each(by: &Option<Rc<Moved>>, size: usize, f: &mut dyn FnMut(usize, usize, f64)) {
-    match by {
-        None => (0..size).for_each(|c| f(c, c, 1.0)),
-        Some(by) => {
-            for ((i, j), p) in by.from.iter().zip(&by.to).zip(&by.by) {
-                f(*i as usize, *j as usize, *p);
-            }
-        }
-    }
-}
-
-impl<'n> Flat<'n> {
-    fn new(nodes: &'n mut [Node], hands: &[Hands; 2], prior: [&'n [f64]; 2]) -> Self {
-        // (a way back is cut, the rest put in order)
-        let mut state = vec![0u8; nodes.len()];
-        let (mut order, mut cut) = (vec![], 0);
-        let mut stack = vec![(0u32, 0usize)];
-        state[0] = 1;
-        while let Some((at, next)) = stack.pop() {
-            let mut edges = nodes[at as usize]
-                .acts
-                .iter_mut()
-                .flat_map(|a| &mut a.edges);
-            let Some(edge) = edges.nth(next) else {
-                state[at as usize] = 2;
-                order.push(at);
-                continue;
-            };
-            stack.push((at, next + 1));
-            if edge.to == CUT {
-                cut += 1;
-                continue;
-            }
-            match state[edge.to as usize] {
-                0 => {
-                    state[edge.to as usize] = 1;
-                    stack.push((edge.to, 0));
-                }
-                1 => {
-                    cut += 1;
-                    edge.to = CUT;
-                }
-                _ => {}
-            }
-        }
-        order.reverse();
-        let nodes = &*nodes;
-        let odds = [0, 1].map(|i| {
-            let size = |n: &Node| vec![0.0; hands[i].set(n.sets[i]).len()];
-            nodes.iter().map(size).collect::<Vec<_>>()
-        });
-        let edges = |n: &Node| n.acts.iter().map(|a| a.edges.len()).sum::<usize>();
-        let brought = [0, 1].map(|_| {
-            nodes
-                .iter()
-                .map(|n| vec![0.0; edges(n)])
-                .collect::<Vec<_>>()
-        });
-        let can = nodes.iter().enumerate().map(|(id, n)| {
-            let Kind::Choice(side) = n.kind else {
-                return vec![];
-            };
-            let size = odds[side][id].len();
-            let mut can = vec![false; size * n.acts.len()];
-            for (a, act) in n.acts.iter().enumerate() {
-                for edge in &act.edges {
-                    each(&edge.by[side], size, &mut |c, _, _| {
-                        can[c * n.acts.len() + a] = true
-                    });
-                }
-            }
-            can
-        });
-        let can = can.collect();
-        Self {
-            nodes,
-            first_last: order,
-            prior,
-            odds,
-            brought,
-            can,
-            cut,
-        }
-    }
-    /// Every move a hand can make as likely.
-    fn even(&self) -> Vec<Vec<f64>> {
-        self.shares(
-            &self
-                .can
-                .iter()
-                .map(|c| vec![0.0; c.len()])
-                .collect::<Vec<_>>(),
-        )
-    }
-    fn shares(&self, of: &[Vec<f64>]) -> Vec<Vec<f64>> {
-        let all = of.iter().zip(&self.can).zip(self.nodes);
-        all.map(|((of, can), node)| {
-            let mut out = vec![0.0; of.len()];
-            let acts = node.acts.len().max(1);
-            for (c, can) in can.chunks(acts).enumerate() {
-                let of = &of[c * acts..(c + 1) * acts];
-                let all: f64 = of.iter().sum();
-                let some = can.iter().filter(|x| **x).count().max(1) as f64;
-                for (a, can) in can.iter().enumerate().filter(|x| *x.1) {
-                    out[c * acts + a] = if all > 0.0 {
-                        of[a] / all
-                    } else {
-                        f64::from(u8::from(*can)) / some
-                    };
-                }
-            }
-            out
-        })
-        .collect()
-    }
-
-    /// The odds of every hand everywhere, both sides keeping to these plans.
-    fn brings(&mut self, plan: &[Vec<f64>]) {
-        for side in 0..2 {
-            self.odds[side].iter_mut().for_each(|o| o.fill(0.0));
-            self.odds[side][0].copy_from_slice(self.prior[side]);
-            for id in &self.first_last {
-                let id = *id as usize;
-                let node = &self.nodes[id];
-                if node.acts.is_empty() {
-                    continue;
-                }
-                let here = std::mem::take(&mut self.odds[side][id]);
-                let own = matches!(node.kind, Kind::Choice(whose) if whose == side);
-                let mut e = 0;
-                for (a, act) in node.acts.iter().enumerate() {
-                    for edge in &act.edges {
-                        let mut all = 0.0;
-                        if edge.to != CUT {
-                            let there = &mut self.odds[side][edge.to as usize];
-                            each(&edge.by[side], here.len(), &mut |i, j, p| {
-                                let odds = here[i]
-                                    * p
-                                    * if own {
-                                        plan[id][i * node.acts.len() + a]
-                                    } else {
-                                        1.0
-                                    };
-                                there[j] += odds;
-                                all += odds;
-                            });
-                        }
-                        self.brought[side][id][e] = all;
-                        e += 1;
-                    }
-                }
-                self.odds[side][id] = here;
-            }
-        }
-    }
-
-    /// What each hand of `side` is worth to it at each node, against all the hands of the other at their odds. Its plan, or the best
-    /// reply when there is none.
-    fn weighs(&self, side: usize, sees: &mut Sees, plan: Option<&Vec<Vec<f64>>>) -> Vec<Vec<f64>> {
-        let (sign, other) = (if side == 0 { 1.0 } else { -1.0 }, 1 - side);
-        let mut worth: Vec<Vec<f64>> = vec![vec![]; self.nodes.len()];
-        for id in self.first_last.iter().rev() {
-            let id = *id as usize;
-            let (node, theirs) = (&self.nodes[id], &self.odds[other][id]);
-            let size = self.odds[side][id].len();
-            let all: f64 = theirs.iter().sum();
-            if let Kind::End(value) = node.kind {
-                worth[id] = vec![sign * value * all; size];
-                continue;
-            }
-            if let Kind::Grid(grid) = &node.kind {
-                worth[id] = against(grid, side, theirs, size);
-                continue;
-            }
-            let acts = node.acts.len();
-            let own = matches!(node.kind, Kind::Choice(whose) if whose == side);
-            let columns = if own { acts } else { 1 };
-            let mut values = vec![0.0; size * columns];
-            if own {
-                let cannot = values.iter_mut().zip(&self.can[id]).filter(|v| !*v.1);
-                cannot.for_each(|v| *v.0 = f64::NAN);
-            }
-            let mut e = 0;
-            for (a, act) in node.acts.iter().enumerate() {
-                for edge in &act.edges {
-                    let brought = self.brought[other][id][e];
-                    e += 1;
-                    if edge.to == CUT || brought <= 0.0 {
-                        continue;
-                    }
-                    // (this way there is a share of all the ways there: what is believed is the same by each)
-                    let to = edge.to as usize;
-                    let share = brought / self.odds[other][to].iter().sum::<f64>();
-                    let column = if own { a } else { 0 };
-                    each(&edge.by[side], size, &mut |i, j, p| {
-                        values[i * columns + column] += share * p * worth[to][j]
-                    });
-                }
-            }
-            if !own {
-                worth[id] = values;
-                continue;
-            }
-            worth[id] = (0..size)
-                .map(|c| {
-                    let of = &values[c * acts..(c + 1) * acts];
-                    let some = of.iter().enumerate().filter(|v| !v.1.is_nan());
-                    match plan {
-                        Some(plan) => some.map(|(a, v)| v * plan[id][c * acts + a]).sum(),
-                        None => some.map(|v| *v.1).reduce(f64::max).unwrap_or(0.0),
-                    }
-                })
-                .collect();
-            sees(id, &values, &worth[id], &self.odds[side][id]);
-        }
-        worth
-    }
-
-    /// How long the products of all the grids take, once for each side.
-    fn grids(&self) -> f64 {
-        let began = Instant::now();
-        let mut all = 0.0;
-        for (id, node) in self.nodes.iter().enumerate() {
-            if let Kind::Grid(grid) = &node.kind {
-                for side in 0..2 {
-                    all += against(
-                        grid,
-                        side,
-                        &self.odds[1 - side][id],
-                        self.odds[side][id].len(),
-                    )[0];
-                }
-            }
-        }
-        std::hint::black_box(all);
-        began.elapsed().as_secs_f64()
-    }
-    fn over(&self) -> f64 {
-        let ends = self.nodes.iter().enumerate();
-        let ends = ends.filter(|(_, n)| matches!(n.kind, Kind::End(v) if v.abs() == 1.0));
-        let odds = |i: usize, id: usize| self.odds[i][id].iter().sum::<f64>();
-        ends.map(|(id, _)| odds(0, id) * odds(1, id)).sum()
-    }
-}
-
-/// A grid times the odds of the other side's hands.
-fn against(grid: &[f64], side: usize, theirs: &[f64], size: usize) -> Vec<f64> {
-    if side == 0 {
-        let row = |row: &[f64]| row.iter().zip(theirs).map(|(v, p)| v * p).sum();
-        return grid.chunks(theirs.len()).map(row).collect();
-    }
-    let mut out = vec![0.0; size];
-    for (row, p) in grid.chunks(size).zip(theirs) {
-        out.iter_mut().zip(row).for_each(|(o, v)| *o -= p * v);
-    }
-    out
 }
