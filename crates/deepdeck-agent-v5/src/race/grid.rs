@@ -960,7 +960,6 @@ impl<'a> Grid<'a> {
             Met::End(there) => {
                 let end = &self.ends[there.leaf as usize];
                 let hers = self.hers(end, there.theirs);
-                let between = self.table.between(end.of.0);
                 let asks = self.parts.get(end.asks[0]);
                 let is = |row: Option<&Row>, t: usize| {
                     row.is_some_and(|r| r.read.get(t).is_some_and(|v| !v.is_nan()))
@@ -990,8 +989,8 @@ impl<'a> Grid<'a> {
                                 |row: Option<&Row>| row.map(|r| r.first).filter(|v| !v.is_nan());
                             let worth = near(row).or_else(|| near(rest)).unwrap_or(end.lent);
                             left[l] += odds;
-                            more[l][0] += odds * (worth - between[0]);
-                            more[l][1] += odds * (between[1] - worth);
+                            more[l][0] += odds * (worth + 1.0);
+                            more[l][1] += odds * (1.0 - worth);
                         }
                     }
                 }
@@ -1069,8 +1068,6 @@ impl<'a> Grid<'a> {
         let mut order: Vec<(f32, What)> = vec![];
         for ((l, mine), odds) in due {
             let end = &self.ends[l as usize];
-            let between = self.table.between(end.of.0);
-            let wide = (between[1] - between[0]) / 2.0;
             let size = odds.len() / leads;
             let most = |t: usize| {
                 let all = odds[t..].iter().step_by(size).zip(&counts);
@@ -1079,14 +1076,14 @@ impl<'a> Grid<'a> {
             let row = end.row(mine);
             let Some(row) = row.filter(|r| !r.first.is_nan()) else {
                 let all: f64 = (0..size).map(most).sum();
-                order.push(((wide * gain[0] * all) as f32, What::First(l, mine)));
+                order.push(((gain[0] * all) as f32, What::First(l, mine)));
                 continue;
             };
             let gain = if mine == ANY { gain[3] } else { gain[1] };
             for t in (0..size).filter(|t| row.read.get(*t).is_none_or(|v| v.is_nan())) {
                 let odds = most(t);
                 if odds > 0.0 {
-                    order.push(((wide * gain * odds) as f32, What::Pair(l, mine, t as u32)));
+                    order.push(((gain * odds) as f32, What::Pair(l, mine, t as u32)));
                 }
             }
         }

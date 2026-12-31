@@ -213,6 +213,13 @@ fn an_answer_they_do_not_see_is_worth_more_kept_until_they_have_spent() {
 
 const ISLAND: Printed = ("Island", "Basic Land — Island", "", "", "{T}: Add {U}.");
 const DENIAL: Printed = ("Flat Denial", "Instant", "{U}", "", "Counter target spell.");
+const SLOW: Printed = (
+    "Slow Jolt",
+    "Sorcery",
+    "{R}",
+    "",
+    "Slow Jolt deals 3 damage to any target.",
+);
 const BALM: Printed = ("Cold Balm", "Instant", "{U}", "", "You gain 3 life.");
 
 #[test]
@@ -344,28 +351,41 @@ fn a_hidden_answer_is_worth_what_it_is_by_hand() {
 fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
     // they hold two cards of four: one of the answers, both, or none; I may hold a Jolt or a land. A player who chose before
     // knowing all it holds would not play as one who knows
-    let cards = Match::new(&[MOUNTAIN, JOLT], &[ISLAND, OGRE, DENIAL, BALM]);
+    let there = ["Hill Brute", "Island", "Mountain"];
+    let hidden = [("Island", 2), ("Flat Denial", 1), ("Cold Balm", 1)];
+    merged_is_whole(3, &there[..2], &hidden);
+    // the counterspell is asked for now, by nothing for a while, then again in their turn, with a card only then asked for: hands
+    // taken for one in between are two again
+    let hidden = [("Island", 2), ("Flat Denial", 1), ("Slow Jolt", 2)];
+    merged_is_whole(6, &there, &hidden);
+}
+/// My life, what they have in play, and the cards of theirs I do not see, two of them in their hand.
+fn merged_is_whole(life: i32, there: &[&str], hidden: &[(&str, usize)]) {
+    let cards = Match::new(
+        &[MOUNTAIN, JOLT],
+        &[ISLAND, MOUNTAIN, OGRE, DENIAL, BALM, SLOW],
+    );
     let of = |list: &[(&str, usize)]| -> Vec<Value> {
         let cards = list.iter().flat_map(|(name, n)| vec![*name; *n]);
         cards.map(|name| at(name, json!({}))).collect()
     };
+    let there: Vec<(&str, usize)> = there.iter().map(|c| (*c, 1)).collect();
     let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": 3, "hand": of(&[("Quick Jolt", 1)]), "library": of(&[("Mountain", 2), ("Quick Jolt", 1)]),
+        {"playerId": "me", "life": life, "hand": of(&[("Quick Jolt", 1)]), "library": of(&[("Mountain", 2), ("Quick Jolt", 1)]),
          "battlefield": of(&[("Mountain", 1)])},
-        {"playerId": "opponent", "life": 3, "hand": of(&[("Island", 2)]), "battlefield": of(&[("Hill Brute", 1), ("Island", 1)]),
-         "library": of(&[("Flat Denial", 1), ("Cold Balm", 1)])},
+        {"playerId": "opponent", "life": 3, "hand": of(&hidden[..1]), "battlefield": of(&there), "library": of(&hidden[1..])},
     ]});
     let library = [("Mountain", 2.0), ("Quick Jolt", 1.0)];
     let (net, reader, mut start) = asked_at(&cards, &position, &library);
-    start.set("hand:opponent:Island".into(), 0.0);
-    for (name, n) in [("Flat Denial", 1.0), ("Cold Balm", 1.0), ("Island", 2.0)] {
-        start.set(sym!("lib:opponent:{name}"), n);
+    for (name, n) in hidden {
+        start.set(sym!("hand:opponent:{name}"), 0.0);
+        start.set(sym!("lib:opponent:{name}"), *n as f64);
     }
     for alone in [true, false] {
         let read = |apart| {
             let how = Reading {
                 apart,
-                ..reading(2, 100_000, alone)
+                ..reading(2, 400_000, alone)
             };
             weigh(&net, &reader, &start, how)
         };

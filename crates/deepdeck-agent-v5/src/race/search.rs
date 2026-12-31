@@ -1409,10 +1409,14 @@ impl<'a> Search<'a> {
         let mut made = self.movers[i].moves(m, None, false, None, true, false);
         let deep = waits.map_or(0, |w| w.1);
         if waits.is_some_and(|(spell, _)| spell.is("cast")) || !self.net.waiting(m).is_empty() {
-            let in_hand =
-                |t: &&Arc<Transition>| t.card.is_some_and(|c| m.at(sym!("hand:{q}:{c}")) >= 1.0);
-            let stops: Vec<Arc<Transition>> =
-                self.stops[i].iter().filter(in_hand).cloned().collect();
+            // (in the hand, or cast from the graveyard)
+            let there = |t: &&Arc<Transition>| {
+                t.card.is_some_and(|c| {
+                    let yard = sym!("gy:{q}:{c}");
+                    m.at(sym!("hand:{q}:{c}")) >= 1.0 || m.at(yard) >= 1.0 && t.takes(yard)
+                })
+            };
+            let stops: Vec<Arc<Transition>> = self.stops[i].iter().filter(there).cloned().collect();
             if !stops.is_empty() {
                 made.extend(self.movers[i].moves(m, Some(&stops), false, None, true, false));
             }

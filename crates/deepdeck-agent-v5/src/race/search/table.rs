@@ -334,10 +334,6 @@ impl<'a> Table<'a> {
     pub fn read(&self) -> usize {
         self.steps.iter().flatten().count()
     }
-    /// The least and the most the estimates of this position can be, won less lost. Anything, until the leaf says better.
-    pub fn between(&self, _at: u32) -> [f64; 2] {
-        [-1.0, 1.0]
-    }
     /// All that the estimate reads of this position.
     pub fn reading(&self, m: &Marking) -> u64 {
         self.reader.reading(m)
