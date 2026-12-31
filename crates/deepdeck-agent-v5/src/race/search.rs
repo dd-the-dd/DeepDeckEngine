@@ -1207,7 +1207,11 @@ impl<'a> Search<'a> {
         if let Some(t) = moves.iter().find(|t| t.told("knownTop").truthy()) {
             return Some(vec![(1.0, self.fires(m, t), t.card.unwrap_or(t.id))]); // (known: certain)
         }
-        let of = |t: &Transition| t.card.map_or(0.0, |c| m.at(sym!("lib:{q}:{c}")));
+        // (the net has another draw of the same card, for a list it does not see whole: its name would stay in the library)
+        let of = |t: &Transition| {
+            let place = t.card.map(|c| sym!("lib:{q}:{c}"));
+            place.filter(|p| t.takes(*p)).map_or(0.0, |p| m.at(p))
+        };
         let all: f64 = moves.iter().map(|t| of(t)).sum();
         if all <= 0.0 {
             return None;

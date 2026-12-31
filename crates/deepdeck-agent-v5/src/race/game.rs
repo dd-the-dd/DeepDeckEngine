@@ -287,11 +287,6 @@ impl<'a> Game<'a> {
                 None => self.mean(done.marking()),
             };
             self.values.insert(key, place.value);
-            if std::env::var_os("DDENDS").is_some() {
-                let of = |(p, n): (Sym, f64)| (n != 0.0).then(|| format!("{p}={n}"));
-                let all: Vec<String> = done.marking().iter().filter_map(of).collect();
-                eprintln!("END {:?} {}", place.value, all.join(" "));
-            }
             place.done = true;
             self.valued += 1;
             self.unread += usize::from(place.value.is_none());

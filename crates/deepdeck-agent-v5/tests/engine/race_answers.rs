@@ -355,28 +355,35 @@ fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
     // knowing all it holds would not play as one who knows
     let there = ["Hill Brute", "Island", "Mountain"];
     let hidden = [("Island", 2), ("Flat Denial", 1), ("Cold Balm", 1)];
-    merged_is_whole(3, &there[..2], &hidden);
+    merged_is_whole(3, &MINE, &there[..2], &hidden);
     // the counterspell is asked for now, by nothing for a while, then again in their turn, with a card only then asked for: hands
     // taken for one in between are two again
     let hidden = [("Island", 2), ("Flat Denial", 1), ("Slow Jolt", 2)];
-    merged_is_whole(6, &there, &hidden);
+    merged_is_whole(6, &MINE, &there, &hidden);
     // the counterspell is cast from the hand or, once milled, from the graveyard, and the library may be left empty
     let there = ["Hill Brute", "Island", "Island"];
     let hidden = [("Grave Denial", 2), ("Blue Sift", 2)];
-    merged_is_whole(3, &there, &hidden);
-    // two more that nothing asks for, one or the other left without a name where the reading ends on an estimate: it is worth the
-    // mean of the two
+    merged_is_whole(3, &MINE, &there, &hidden);
+    // one card in their hand and the other in their library: the one they draw is no longer there
+    let there = ["Hill Brute", "Island", "Island"];
+    merged_is_whole(3, &MINE, &there, &[("Grave Denial", 1), ("Blue Sift", 1)]);
+    // cards that nothing asks for, one or the other left without a name where the reading ends on an estimate: it is worth the mean
+    // of what they are worth
+    let mine = [("Mountain", 3), ("Quick Jolt", 2), ("Great Wurm", 2)];
     let hidden = [
-        ("Grave Denial", 2),
-        ("Blue Sift", 2),
-        ("Great Wurm", 1),
-        ("Greater Wurm", 1),
+        ("Flat Denial", 2),
+        ("Cold Balm", 1),
+        ("Great Wurm", 2),
+        ("Greater Wurm", 2),
+        ("Island", 2),
     ];
-    merged_is_whole(3, &there, &hidden);
+    merged_is_whole(3, &mine, &there[..2], &hidden);
 }
-/// My life, what they have in play, and the cards of theirs I do not see, two of them in their hand.
-fn merged_is_whole(life: i32, there: &[&str], hidden: &[(&str, usize)]) {
+const MINE: [(&str, usize); 2] = [("Mountain", 2), ("Quick Jolt", 1)];
+/// My life, my library, what they have in play, and the cards of theirs I do not see, as many as the first copies in their hand.
+fn merged_is_whole(life: i32, mine: &[(&str, usize)], there: &[&str], hidden: &[(&str, usize)]) {
     let grave = "Counter target spell.\nYou may cast this card from your graveyard.";
+    let wurm = ("Great Wurm", "Creature — Wurm", "{6}{G}{G}", "8/8", "");
     let theirs = [
         ISLAND,
         MOUNTAIN,
@@ -386,21 +393,21 @@ fn merged_is_whole(life: i32, there: &[&str], hidden: &[(&str, usize)]) {
         SLOW,
         ("Grave Denial", "Instant", "{U}", "", grave),
         ("Blue Sift", "Instant", "{U}", "", "Mill two cards."),
-        ("Great Wurm", "Creature — Wurm", "{6}{G}{G}", "8/8", ""),
+        wurm,
         ("Greater Wurm", "Creature — Wurm", "{7}{G}{G}", "9/9", ""),
     ];
-    let cards = Match::new(&[MOUNTAIN, JOLT], &theirs);
+    let cards = Match::new(&[MOUNTAIN, JOLT, wurm], &theirs);
     let of = |list: &[(&str, usize)]| -> Vec<Value> {
         let cards = list.iter().flat_map(|(name, n)| vec![*name; *n]);
         cards.map(|name| at(name, json!({}))).collect()
     };
     let there: Vec<(&str, usize)> = there.iter().map(|c| (*c, 1)).collect();
     let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
-        {"playerId": "me", "life": life, "hand": of(&[("Quick Jolt", 1)]), "library": of(&[("Mountain", 2), ("Quick Jolt", 1)]),
+        {"playerId": "me", "life": life, "hand": of(&[("Quick Jolt", 1)]), "library": of(mine),
          "battlefield": of(&[("Mountain", 1)])},
         {"playerId": "opponent", "life": 3, "hand": of(&hidden[..1]), "battlefield": of(&there), "library": of(&hidden[1..])},
     ]});
-    let library = [("Mountain", 2.0), ("Quick Jolt", 1.0)];
+    let library: Vec<(&str, f64)> = mine.iter().map(|(c, n)| (*c, *n as f64)).collect();
     let (net, reader, mut start) = asked_at(&cards, &position, &library);
     for (name, n) in hidden {
         start.set(sym!("hand:opponent:{name}"), 0.0);
