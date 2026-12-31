@@ -34,13 +34,16 @@ pub const SHOWN_KEYWORDS: [&str; 12] = [
     "infect",
     "wither",
 ];
-const UNSHOWN: [&str; 6] = [
+/// An attacker untapped, all combat damage dealt to it and by it prevented this turn (`stopped_attackers`).
+pub const STILLED: &str = "stilled";
+const UNSHOWN: [&str; 7] = [
     "haste",
     "unblockable",
     "maxOneBlocker",
     LIFE_ON_DAMAGE,
     DESTROYS_DAMAGED,
     ATTACKS_ALONE,
+    STILLED,
 ];
 pub const PROTECTION: &str = "protection:";
 pub const COLORLESS: char = 'C';

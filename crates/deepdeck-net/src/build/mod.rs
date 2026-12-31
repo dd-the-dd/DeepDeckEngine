@@ -43,6 +43,7 @@ pub mod speed;
 pub mod stack;
 pub mod statics;
 pub mod step_mana;
+pub mod stopped_attackers;
 pub mod tapped_arrivals;
 pub mod targets;
 pub mod time_counters;
