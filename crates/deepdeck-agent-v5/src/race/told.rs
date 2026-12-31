@@ -6,7 +6,6 @@ use super::duel::{
     Sweep, Table, Throw, Unit, Way, When,
 };
 use super::routes::arrival;
-use super::routes::chain::{Entry, KEPT, Row, row};
 use deepdeck_net::{Ir, ir};
 
 fn number(of: &Ir, key: &str) -> f64 {
@@ -209,37 +208,11 @@ pub fn case(of: &Ir) -> Ir {
     // (and when each side arrives, which a chance near 0 or 1 does not show)
     let both = super::routes::told(duel.tables, duel.seats, duel.first, duel.begins, true);
     let by = |q: usize| Ir::list(both[q].by().into_iter().map(Ir::from).collect::<Vec<Ir>>());
-    let kept = number(of, "kept") as usize;
-    let kept = if kept > 0 { kept } else { KEPT };
-    let counts = some(of.get("counts"), |c| {
-        let at = |i: usize| c.items().get(i).and_then(Ir::num).unwrap_or(1.0) as usize;
-        [at(0), at(1)]
-    });
-    let shown = !of.get("blind").truthy();
-    let begins = (duel.first, duel.begins);
-    let row = row(duel.tables, duel.seats, begins, shown, kept, counts);
     say(&race, duel.first)
-        .with("row", said(&row))
         .with("arrives", Ir::list([by(0), by(1)]))
         .with("exact", race.value(0))
         .with("estimate", estimate)
         .with("left", found.unread)
-}
-
-/// A row as the record shows it: its value, each hand it is told by, and both arrivals by renewal.
-pub fn said(row: &Row) -> Ir {
-    let list = |of: &[f64]| Ir::list(of.iter().map(|x| Ir::from(*x)).collect::<Vec<Ir>>());
-    let entry = |e: &Entry| {
-        let held: Vec<f64> = e.held.iter().map(|n| f64::from(*n)).collect();
-        ir!({"odds": e.odds, "held": list(&held), "feed": e.feed, "win": e.found.mine, "lose": e.found.theirs,
-            "value": e.value(), "plan": e.plan.as_str()})
-    };
-    let groups: Vec<Ir> = row.groups.iter().map(|g| Ir::from(*g as i64)).collect();
-    let parts: Vec<Ir> = row.parts.iter().map(|p| list(&[p.0, p.1 as f64])).collect();
-    let work: Vec<Ir> = row.work.iter().map(|n| Ir::from(*n as i64)).collect();
-    ir!({"value": row.value().map_or(Ir::Null, Ir::from), "plan": row.plan.as_str(), "groups": Ir::list(groups),
-        "row": Ir::list(row.entries.iter().map(entry).collect::<Vec<Ir>>()),
-        "arrives": Ir::list([list(&row.arrives[0]), list(&row.arrives[1])]), "work": Ir::list(work), "parts": Ir::list(parts)})
 }
 
 fn say(race: &Race, first: usize) -> Ir {

@@ -289,28 +289,6 @@ impl Reader {
         });
         found.map_err(|_| bad("the arrivals were not read"))
     }
-    /// Who arrives first by what the other side may hold, as JSON: the row, its weighted sum and its cost, `kept` situations at once.
-    #[pyo3(signature = (positions, decks, *, shown=false, kept=64, counts=None))]
-    fn rows(
-        &self,
-        positions: Vec<Bound<'_, PyDict>>,
-        decks: &str,
-        shown: bool,
-        kept: usize,
-        counts: Option<[usize; 2]>,
-    ) -> PyResult<String> {
-        let decks = read(decks)?;
-        let positions = positions.iter().map(marking);
-        let positions: Vec<Marking> = positions.collect::<PyResult<_>>()?;
-        let found = catching(|| {
-            let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
-            let told = positions
-                .iter()
-                .map(|m| made.row_told(m, shown, kept, counts));
-            Ir::list(told.collect::<Vec<Ir>>()).json(false)
-        });
-        found.map_err(|_| bad("the rows were not read"))
-    }
     /// The exact search of `rounds` turns (mine, then theirs) from a position where I have the turn, as JSON: for `seconds`, or
     /// until `positions` were made.
     #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=300_000))]

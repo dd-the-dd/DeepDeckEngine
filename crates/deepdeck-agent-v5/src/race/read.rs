@@ -1775,23 +1775,6 @@ impl Reader {
             "leads": at.first == 0, "readMicros": 1e6 * read, "leafMicros": 1e6 * took})
     }
 
-    /// For the record: who arrives first by what the other side may hold, and what reading it cost, the position apart; `kept`:
-    /// so many situations at once.
-    pub fn row_told(
-        &self,
-        marking: &Marking,
-        shown: bool,
-        kept: usize,
-        counts: Option<[usize; 2]>,
-    ) -> Ir {
-        let at = self.position(marking);
-        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        let began = std::time::Instant::now();
-        let found = routes::chain::row(tables, seats, (at.first, at.begins), shown, kept, counts);
-        let took = began.elapsed().as_secs_f64();
-        super::told::said(&found).with("micros", 1e6 * took)
-    }
-
     /// For the record: both hazards, and what they say together.
     pub fn hazards_told(&self, marking: &Marking, turns: usize, opens: usize) -> Ir {
         let (both, leads) = self.hazards(marking, turns, opens);

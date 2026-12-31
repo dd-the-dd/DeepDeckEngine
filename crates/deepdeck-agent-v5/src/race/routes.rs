@@ -29,8 +29,6 @@ use super::duel::{
 };
 use std::cell::RefCell;
 
-pub mod chain;
-
 /// The renewals read at most, and the share nobody has won that is small enough to stop.
 pub const MOST: usize = 16;
 const SMALL: f64 = 0.02;
@@ -220,10 +218,10 @@ enum By {
 #[derive(Default)]
 struct Answers {
     known: Vec<Trade>,
-    /// Still to draw: the exchange, its copies, what it costs, and the cards it is, by rank under 64.
-    drawn: Vec<(Trade, usize, u8, u64)>,
+    /// Still to draw: the exchange, its copies, what it costs.
+    drawn: Vec<(Trade, usize, u8)>,
     /// The cards that are no answer and can be the other one an answer takes: those held, and the copies still to draw.
-    feeds: (u8, usize, u64),
+    feeds: (u8, usize),
     size: usize,
     hidden: usize,
     /// The mana it has, before its next lands.
@@ -621,11 +619,9 @@ impl Answers {
                     ))
                 });
             let feeds = c < 64 && paying >> c & 1 == 1;
-            let of = if c < 64 { 1u64 << c } else { 0 };
             let body = found.is_none_or(|(t, _)| t.wall.is_some());
             if feeds && body {
                 out.feeds.1 += usize::from(*n);
-                out.feeds.2 |= of;
             }
             let Some((found, cost)) = found else { continue };
             let feeds = feeds && !body;
@@ -639,12 +635,10 @@ impl Answers {
             let same = out
                 .drawn
                 .iter_mut()
-                .find(|(t, _, mana, _)| *t == found && *mana == cost.mana);
+                .find(|(t, _, mana)| *t == found && *mana == cost.mana);
             match same {
-                Some((_, copies, _, cards)) => {
-                    (*copies, *cards) = (*copies + usize::from(*n), *cards | of)
-                }
-                None => out.drawn.push((found, usize::from(*n), cost.mana, of)),
+                Some((_, copies, _)) => *copies += usize::from(*n),
+                None => out.drawn.push((found, usize::from(*n), cost.mana)),
             }
         }
         out
@@ -1844,25 +1838,25 @@ impl Sheet {
             self.taken(&reading.hits, &world.trades, n, f64::NAN)
         };
         let alone = harm(NOTHING, &mut reading);
-        let mut ranked: Vec<(f64, (Trade, usize, u8, u64))> = vec![];
-        for (trade, copies, mana, cards) in &self.answers.drawn {
+        let mut ranked: Vec<(f64, (Trade, usize, u8))> = vec![];
+        for (trade, copies, mana) in &self.answers.drawn {
             let left = harm(*trade, &mut reading);
             // (a line has other needs than the attack: what counters or takes a card counts)
             let line = !self.ways.is_empty() && (trade.stack || trade.held);
             if left < alone || line {
-                ranked.push((left, (*trade, *copies, *mana, *cards)));
+                ranked.push((left, (*trade, *copies, *mana)));
             }
         }
         ranked.sort_by(|a, b| a.0.total_cmp(&b.0));
         // (what does the same here is one class of cards)
-        let mut kept: Vec<(Trade, usize, u8, u64)> = vec![];
-        for (_, (trade, copies, mana, cards)) in ranked {
+        let mut kept: Vec<(Trade, usize, u8)> = vec![];
+        for (_, (trade, copies, mana)) in ranked {
             let same = kept
                 .iter_mut()
-                .find(|(t, _, m, _)| *m == mana && self.alike(t, &trade));
+                .find(|(t, _, m)| *m == mana && self.alike(t, &trade));
             match same {
-                Some((_, n, _, of)) => (*n, *of) = (*n + copies, *of | cards),
-                None => kept.push((trade, copies, mana, cards)),
+                Some((_, n, _)) => *n += copies,
+                None => kept.push((trade, copies, mana)),
             }
         }
         self.answers.drawn = kept;
@@ -1876,7 +1870,7 @@ impl Sheet {
         let mut worlds: Vec<World> = vec![];
         for way in ways_to_draw(&copies, &sees, it.size, self.apart.1) {
             let picked = way.events().iter().take(DRAWN).map(|(class, from)| {
-                let (trade, _, mana, _) = it.drawn[usize::from(*class)];
+                let (trade, _, mana) = it.drawn[usize::from(*class)];
                 let paid = (f64::from(mana) - it.lands).max(0.0) as usize;
                 // (a creature held is there to block once its player has had a turn)
                 let turn = if trade.wall.is_some() && *from == 0 {
@@ -2931,23 +2925,11 @@ mod tests {
             let mut it = seat(5, &[1, 2, 7]);
             (it.hidden, it.library) = (3, 7);
             let (tables, seats) = ([&mine, &their], [&me, &it]);
-            let known = told(tables, seats, 0, Begins::Turn, true)[0].by()[0];
-            let row = chain::row(tables, seats, (0, Begins::Turn), true, chain::KEPT, None);
-            (known, row)
+            told(tables, seats, 0, Begins::Turn, true)[0].by()[0]
         };
-        let (known, row) = read(60);
-        let odds = |of: &dyn Fn(&chain::Entry) -> bool| -> f64 {
-            row.entries.iter().filter(|e| of(e)).map(|e| e.odds).sum()
-        };
-        is(odds(&|_| true), 1.0);
-        is(odds(&|e| e.held[0] > 0), 0.3);
-        is(odds(&|e| e.held[0] > 0 && e.feed), 0.125);
-        // my only piece is stopped as often as that
-        is(known, 0.875);
-        assert!((row.arrives[0][0] - 0.875).abs() < 1e-6);
-        let (known, row) = read(5);
-        is(known, 0.7);
-        assert!((row.arrives[0][0] - 0.7).abs() < 1e-6);
+        // my only piece is stopped as often as both are there
+        is(read(60), 1.0 - 0.125);
+        is(read(5), 1.0 - 0.3);
     }
 
     #[test]
