@@ -714,6 +714,26 @@ impl Builder {
                 made.tell("enchantedLand", enchanted);
                 self.net.add(made);
             }
+            // an ability that taps the land by name taps it enchanted too
+            let ready = sym!("bf:{q}:{land}");
+            for t in self.net.transitions.all() {
+                if *t.told("effect") != *"tapPermanent"
+                    || t.told("target").sym() != Some(land)
+                    || !t.takes(ready)
+                    || !t
+                        .outputs
+                        .iter()
+                        .any(|(p, _)| *p == sym!("tapped:{q}:{land}"))
+                {
+                    continue;
+                }
+                let mut made = (*t).clone();
+                made.id = sym!("{}@{enchanted}", t.id);
+                made.inputs = renamed_arcs(&t.inputs, &to);
+                made.outputs = renamed_arcs(&t.outputs, &to);
+                made.tell("enchantedLand", enchanted);
+                self.net.add(made);
+            }
         }
         let mut lent: Vec<((Sym, Sym), Vec<(Sym, Sym)>)> = self
             .aura_lent

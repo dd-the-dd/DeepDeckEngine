@@ -1,7 +1,7 @@
 //! Port of `comparator.py`: a net's position and the Engine's, compared quantity by quantity.
 
 use deepdeck_net::build::reader::marking_from_decision;
-use deepdeck_net::kinds::{SHOWN_KEYWORDS, power_of, toughness_of};
+use deepdeck_net::kinds::{SHOWN_KEYWORDS, STILLED, power_of, toughness_of};
 use deepdeck_net::pynum::{pymax, round_to};
 use deepdeck_net::{Ir, Live, Map, Marking, PetriNet, Set, Sym, sym};
 
@@ -118,7 +118,7 @@ pub fn view(net: &PetriNet, marking: &Marking) -> View {
     let vigilant = |side: Sym, kind: Sym| {
         net.kinds
             .get(&(side, kind))
-            .is_some_and(|i| i.keywords.has("vigilance"))
+            .is_some_and(|i| i.keywords.has("vigilance") || i.keywords.has(STILLED))
     };
     let mut paired: Map<(Sym, Sym), f64> = Map::default();
     for (place, value) in marking.iter().filter(|(_, v)| *v != 0.0) {
