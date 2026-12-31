@@ -490,8 +490,15 @@ impl DeckLines {
         if search.cards.is_empty() {
             return Rc::new(Self::none());
         }
-        let more = || clock() - started < LOOP_SECONDS;
-        let played = attempt(|| net_loops(&main, &search.deck.copies, search.win.life, &more));
+        let played = attempt(|| {
+            net_loops(
+                &main,
+                &search.deck.copies,
+                search.win.life,
+                clock,
+                LOOP_SECONDS,
+            )
+        });
         let checks = std::env::var("DEEPDECK_V5_CHECK").is_ok();
         let (loops, mut sought) = match played {
             Ok((loops, sought, net)) => {

@@ -4,6 +4,7 @@
 //!
 //! What was not tried is told (`Sought`): no loop found proves nothing.
 
+use crate::deck::balance::{Column, balanced};
 use crate::deck::loops::{BATTLEFIELD, GRAVEYARD, HAND, Loop, Piece, combinations, product};
 use crate::deck::win::Push;
 use crate::search::comparator::observed_marking;
@@ -29,6 +30,9 @@ const POSITIONS: usize = 200;
 /// What each colour of mana is while a loop is looked for: it may begin with mana, and has to give it back.
 const FLOATING: f64 = 100.0;
 
+/// What a move gives when the net counts it from the position.
+const MANY: f64 = 1000.0;
+
 /// The cards in hand, nothing told of them, that a loop may give up first: it has to draw them back.
 const HELD: f64 = 2.0;
 
@@ -43,6 +47,8 @@ pub struct Sought {
     pub cut: usize,
     pub moves: usize,
     pub seconds: f64,
+    /// When the arcs were read.
+    pub read: f64,
 }
 
 impl Sought {
@@ -50,7 +56,7 @@ impl Sought {
         ir!({
             "cardsTogether": CARDS as i64, "allowed": self.allowed as i64, "played": self.played as i64,
             "notTried": self.left as i64, "notToTheEnd": self.cut as i64, "netMoves": self.moves as i64,
-            "seconds": self.seconds
+            "seconds": self.seconds, "arcsRead": self.read
         })
     }
 }
@@ -112,6 +118,8 @@ struct Move {
     cards: Vec<usize>,
     takes: Vec<Sym>,
     gives: Vec<Sym>,
+    /// What each place gets or loses, no less than it may get.
+    change: Vec<(Sym, f64)>,
     mine: bool,
 }
 
@@ -159,7 +167,7 @@ fn moves_of(net: &Live, names: &Map<Sym, usize>) -> Vec<Move> {
         };
         let kept = |place: Sym| match (sum(&t.inputs, place), sum(&t.outputs, place)) {
             (Some(taken), Some(given)) => given - taken,
-            (_, None) => 1.0,
+            (_, None) => MANY,
             (None, Some(given)) => given,
         };
         let mut gives: Vec<Sym> = t.outputs.iter().map(|(p, _)| *p).collect();
@@ -189,7 +197,18 @@ fn moves_of(net: &Live, names: &Map<Sym, usize>) -> Vec<Move> {
             continue;
         }
         if cards.len() <= CARDS {
+            let ends = t.inputs.iter().chain(&t.outputs).map(|(p, _)| *p);
+            let mut change: Map<Sym, f64> = ends.map(|p| (p, kept(p))).collect();
+            // (a transfer gives all there is, and may find nothing to take)
+            for (from, to) in &t.transfers {
+                let left = change.entry(*from).or_default();
+                *left = left.max(0.0);
+                change.insert(*to, MANY);
+            }
+            change.retain(|_, by| *by != 0.0);
+            change.sort_unstable_keys();
             out.push(Move {
+                change: change.into_iter().collect(),
                 id: t.id,
                 cards,
                 takes,
@@ -199,6 +218,61 @@ fn moves_of(net: &Live, names: &Map<Sym, usize>) -> Vec<Move> {
         }
     }
     out
+}
+
+/// What a loop may bring, the ways to win first: how much of each a change is.
+fn worth(place: Sym, by: f64) -> Option<(usize, f64)> {
+    let mut parts = place.splitn(3, ':');
+    let (zone, side) = (parts.next()?, parts.next()?);
+    let (mine, whole) = (side == "me", parts.next().is_none());
+    let axis = match zone {
+        "lifeLost" | "poison" if !mine => 0,
+        "lib" if !mine && whole => return Some((0, -by)),
+        "lib" if whole => return Some((1, -by)),
+        "mana" if mine && whole => 2,
+        "perms" if mine => 3,
+        "boost" | "tough" | "ctr" | "pctr" if mine && by > 0.0 => 4,
+        "lifeGained" if mine => 5,
+        _ => return None,
+    };
+    Some((axis, by))
+}
+const AXES: usize = 6;
+
+/// The first thing the moves of these cards may bring, each card used, while they give back all they take (`C·x >= 0`). None:
+/// no number of each does.
+fn may_bring(set: &[usize], moves: &[&Move]) -> Option<usize> {
+    let me = Sym::new("me");
+    let mut seen: Set<(Vec<(Sym, u64)>, Vec<usize>)> = Set::default();
+    let mut kept: Vec<(&Move, Vec<(Sym, f64)>)> = vec![];
+    for held in moves {
+        let key = held
+            .change
+            .iter()
+            .map(|(p, by)| (*p, by.to_bits()))
+            .collect();
+        if seen.insert((key, held.cards.clone())) {
+            let change = held.change.iter().filter(|(p, _)| !of_library(*p, me));
+            kept.push((held, change.copied().collect()));
+        }
+    }
+    (0..AXES).find(|axis| {
+        let columns: Vec<Column> = kept
+            .iter()
+            .map(|(held, change)| {
+                let used = set.iter().enumerate();
+                let used = used.filter(|(_, card)| held.cards.contains(card));
+                let gains = held.change.iter().filter_map(|(p, by)| worth(*p, *by));
+                let gain: f64 = gains.filter(|(on, _)| on == axis).map(|(_, by)| by).sum();
+                let gain = Some((set.len(), gain)).filter(|(_, gain)| *gain != 0.0);
+                Column {
+                    change,
+                    parts: used.map(|(at, _)| (at, 1.0)).chain(gain).collect(),
+                }
+            })
+            .collect();
+        balanced(&columns, set.len() + 1)
+    })
 }
 
 /// Of these moves, those whose tokens taken for good are all given back by another of them.
@@ -445,8 +519,12 @@ pub fn net_loops(
     main: &[Ir],
     copies: &Map<Sym, i64>,
     life: f64,
-    more: &dyn Fn() -> bool,
+    clock: &dyn Fn() -> f64,
+    most: f64,
 ) -> (Vec<NetLoop>, Sought, Live) {
+    let begins_at = clock();
+    let clock = || clock() - begins_at;
+    let more: &dyn Fn() -> bool = &|| clock() < most;
     let mut defs: Map<Sym, Ir> = Map::default();
     for card in main {
         let name = Sym::from(card.get("name").py_str());
@@ -485,7 +563,7 @@ pub fn net_loops(
         .collect();
     used.sort_unstable();
     used.dedup();
-    let mut allowed: Vec<(Vec<usize>, Vec<&Move>)> = vec![];
+    let mut allowed: Vec<(usize, Vec<usize>, Vec<&Move>)> = vec![];
     for size in 1..=CARDS {
         for set in combinations(&used, size) {
             let inside = (0..=size).flat_map(|n| combinations(&set, n));
@@ -498,15 +576,21 @@ pub fn net_loops(
             let all = set
                 .iter()
                 .all(|card| stay.iter().any(|held| held.cards.contains(card)));
-            if all && stay.iter().any(|held| held.mine) {
-                allowed.push((set, stay));
+            if all
+                && stay.iter().any(|held| held.mine)
+                && let Some(axis) = may_bring(&set, &stay)
+            {
+                allowed.push((axis, set, stay));
             }
         }
     }
+    // (what may win is played first: the time may end before the rest)
+    allowed.sort_by_key(|(axis, set, _)| (*axis, set.len()));
     sought.allowed = allowed.len();
+    sought.read = clock();
     let by_name: Vec<Sym> = defs.keys().copied().collect();
     let mut found: Vec<(Vec<usize>, NetLoop)> = vec![];
-    for (at, (set, stay)) in allowed.iter().enumerate() {
+    for (at, (_, set, stay)) in allowed.iter().enumerate() {
         if !more() {
             sought.left = allowed.len() - at;
             break;

@@ -1,5 +1,6 @@
 //! A deck's lines: what it has coming.
 
+pub mod balance;
 pub mod card_sets;
 pub mod cast_report;
 pub mod castability;
