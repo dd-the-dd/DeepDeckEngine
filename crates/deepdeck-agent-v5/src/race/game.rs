@@ -443,6 +443,34 @@ impl<'a> Game<'a> {
         out
     }
 
+    /// What most often follows this move with the hand I hold, and what it is worth to me each time.
+    fn line(&self, name: Sym) -> Ir {
+        let mut out = vec![];
+        let Spot::Chance(roots) = &self.places[0].spot else {
+            return Ir::list(out);
+        };
+        let mut at = roots[0].1;
+        let mut wanted = Some(name);
+        for _ in 0..60 {
+            let place = &self.places[at as usize];
+            let all = match &place.spot {
+                Spot::Chance(to) => to.clone(),
+                _ => self.branches(at),
+            };
+            let asked = wanted.take();
+            let next = all
+                .iter()
+                .zip(&place.names)
+                .filter(|(_, name)| asked.is_none_or(|a| a == **name))
+                .max_by(|a, b| a.0.0.total_cmp(&b.0.0));
+            let Some(((p, to), name)) = next else { break };
+            let best = self.solved.as_ref().map_or(0.0, |s| s.best[*to as usize]);
+            out.push(Ir::from(format!("{name} {p:.2} {:.3}", (best + 1.0) / 2.0)));
+            at = *to;
+        }
+        Ir::list(out)
+    }
+
     /// By position, whether it is under the hand I hold.
     fn under(&self) -> Vec<bool> {
         let mut out = vec![false; self.places.len()];
@@ -486,7 +514,7 @@ impl<'a> Game<'a> {
         });
         let slack = self.solved.as_ref().map_or([0.0; 2], |s| s.slack);
         let moves = self.moves().into_iter().map(
-            |(name, odds, value)| ir!({"move": name, "odds": share(odds), "value": share(value)}),
+            |(name, odds, value)| ir!({"move": name, "odds": share(odds), "value": share(value), "line": self.line(name)}),
         );
         ir!({"moves": Ir::list(moves.collect::<Vec<Ir>>()), "opened": self.opened as i64, "positions": self.places.len() as i64,
             "valued": self.valued as i64, "merged": self.merged as i64, "cut": self.cut as i64,

@@ -632,7 +632,7 @@ mod tests {
                 spots.push(Spot::End(0.0));
                 while let Some((at, way, made)) = open.pop() {
                     if made == 2 * depth {
-                        let mix = (way * 2_654_435 + mine * 40_503 + theirs * 65_599) % 1_009;
+                        let mix = (way * 7_919 + mine * 4_057 + theirs * 6_553) * 31 % 1_009;
                         spots[at as usize] = Spot::End(f64::from(mix) / 504.0 - 1.0);
                         continue;
                     }
