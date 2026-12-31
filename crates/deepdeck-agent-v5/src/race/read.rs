@@ -124,6 +124,27 @@ pub struct Position {
     pub begins: Begins,
 }
 
+/// What the estimates of positions leave for the next ones, no value being changed.
+#[derive(Default)]
+pub struct Shared {
+    precise: routes::Shared,
+    quick: super::quick::Shared,
+}
+impl Shared {
+    /// Won less lost at a position where both hands are named, each side planning on what it sees, by the precise estimate or by the
+    /// quick one. None: nothing was read.
+    pub fn value(&self, at: &Position, sure: bool, near: bool) -> Option<f64> {
+        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
+        match sure {
+            true => routes::both_blind(tables, seats, at.first, at.begins, &self.precise),
+            false if near => {
+                routes::both_rough_near(tables, seats, at.first, at.begins, &self.precise)
+            }
+            false => super::quick::both_blind(tables, seats, at.first, at.begins, &self.quick),
+        }
+    }
+}
+
 pub struct Reader {
     net: Rc<Live>,
     sides: [Side; 2],

@@ -81,6 +81,7 @@ fn reading(rounds: u8, positions: usize, alone: bool) -> Reading {
         alone,
         apart: false,
         leaves: Leaves::default(),
+        cores: 1,
     }
 }
 

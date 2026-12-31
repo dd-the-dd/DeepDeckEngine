@@ -311,7 +311,7 @@ impl Reader {
     /// The same decision with one plan a side, neither seeing the other's hand, as JSON. `alone`: as if my hand was seen.
     /// `apart`: every hand read apart, to check that hands read together are worth the same.
     /// The horizons 1 to `rounds` are read one after the other: the answer is that of the last one finished.
-    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false, apart=false, leaves="precise"))]
+    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false, apart=false, leaves="precise", cores=1))]
     #[allow(clippy::too_many_arguments)]
     fn plans(
         &self,
@@ -323,6 +323,7 @@ impl Reader {
         alone: bool,
         apart: bool,
         leaves: &str,
+        cores: usize,
     ) -> PyResult<String> {
         let leaves = match leaves {
             "quick" => Leaves::Quick,
@@ -343,6 +344,7 @@ impl Reader {
                 alone,
                 apart,
                 leaves,
+                cores,
             };
             weigh(&net, &reader, &marking, read).json(false)
         });

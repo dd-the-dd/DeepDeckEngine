@@ -80,6 +80,8 @@ pub struct Reading {
     /// Every hand is read apart, all its cards named: the same game, to check the other.
     pub apart: bool,
     pub leaves: Leaves,
+    /// The threads of all the searches of this process at most, the estimates being shared out among them. Each search has one.
+    pub cores: usize,
 }
 
 pub struct Game<'a> {

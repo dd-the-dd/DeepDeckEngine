@@ -88,7 +88,7 @@ pub struct Hands {
     pub crowd: bool,
 }
 
-fn ways(n: i64, k: i64) -> f64 {
+pub fn ways(n: i64, k: i64) -> f64 {
     if k < 0 || k > n {
         return 0.0;
     }
