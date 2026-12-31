@@ -1,58 +1,12 @@
-//! Which cards of a list can stand for one another wherever they lie: nothing read tells one from the other, so a card moved out
-//! of the library only needs its cell. Two names are of one cell when exchanging them in the graveyard and in exile leaves the
-//! moves of the net as they are: it is a symmetry of the game, and reading it by cells is exact, not an average.
+//! Which cards of a list can stand for one another where everybody sees them: two names are of one kind when exchanging them in the
+//! graveyard and in exile leaves the moves of the net as they are. It is a symmetry of the game, and reading a card there by its
+//! kind is exact, not an average.
 
 use deepdeck_net::expr::Node;
 use deepdeck_net::{Expr, PetriNet, Sym, Transition, sym};
 
 /// Where a card everybody sees lies with a name of its own.
 const PILES: [&str; 3] = ["gy", "exile", "keeps"];
-
-/// By rank in the list of a side: the rank that stands for it, and whether it stands for several names.
-#[derive(Clone, Debug, Default)]
-pub struct Cells {
-    of: Vec<u8>,
-    many: Vec<bool>,
-    /// The cell a card is of when it is of none of those its player looks for.
-    rest: Option<u8>,
-}
-
-impl Cells {
-    /// Each name by itself.
-    pub fn apart(names: usize) -> Self {
-        Self {
-            of: (0..names).map(|k| k as u8).collect(),
-            many: vec![false; names],
-            rest: None,
-        }
-    }
-    /// The names of `alone` by themselves, the others by `kinds`.
-    pub fn new(names: usize, alone: u128, kinds: &[u8]) -> Self {
-        let mut out = Self::apart(names);
-        let free = |k: usize| k < 128 && alone >> k & 1 == 0;
-        let mut most = 0;
-        for k in (0..names).filter(|k| free(*k)) {
-            let same: Vec<usize> = (0..names)
-                .filter(|j| free(*j) && kinds.get(*j) == kinds.get(k))
-                .collect();
-            out.of[k] = same[0] as u8;
-            out.many[k] = same.len() > 1;
-            if same.len() > most {
-                (most, out.rest) = (same.len(), Some(same[0] as u8));
-            }
-        }
-        out
-    }
-    pub fn of(&self, rank: usize) -> usize {
-        usize::from(self.of[rank])
-    }
-    pub fn many(&self, rank: usize) -> bool {
-        self.many[rank]
-    }
-    pub fn rest(&self) -> Option<u8> {
-        self.rest
-    }
-}
 
 type Rename<'a> = &'a dyn Fn(Sym) -> Sym;
 

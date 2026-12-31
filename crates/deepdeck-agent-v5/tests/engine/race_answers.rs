@@ -80,7 +80,6 @@ fn reading(rounds: u8, positions: usize, alone: bool) -> Reading {
         positions,
         alone,
         apart: false,
-        tally: false,
     }
 }
 
@@ -379,6 +378,52 @@ fn hands_that_differ_by_what_nothing_needs_are_worth_what_each_is() {
             all.fold(0.0, f64::max)
         };
         assert!((best(&merged) - best(&whole)).abs() < 0.01, "{told}");
+    }
+}
+
+const WILL: Printed = (
+    "Stern Refusal",
+    "Instant",
+    "{3}{U}{U}",
+    "",
+    "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell.",
+);
+const DRAKE: Printed = ("Tide Drake", "Creature — Drake", "{4}{U}", "3/3", "");
+
+#[test]
+fn a_free_counterspell_needs_a_card_that_pays_for_it() {
+    // the Jolt wins now, else I am dead. They hold three cards of ten: the Refusal is one of the ten, and two others are blue. 36
+    // hands of 120 hold it, 15 of these a blue card as well: 12.5 %, and not 30 %
+    let cards = Match::new(&[MOUNTAIN, JOLT], &[MOUNTAIN, OGRE, WILL, DRAKE]);
+    let of = |list: &[(&str, usize)]| -> Vec<Value> {
+        let cards = list.iter().flat_map(|(name, n)| vec![*name; *n]);
+        cards.map(|name| at(name, json!({}))).collect()
+    };
+    let position = json!({"turnNumber": 5, "activePlayerId": "me", "step": "precombatMain", "players": [
+        {"playerId": "me", "life": 3, "hand": of(&[("Quick Jolt", 1)]), "library": of(&[("Mountain", 4)]),
+         "battlefield": of(&[("Mountain", 1)])},
+        {"playerId": "opponent", "life": 3, "hand": of(&[("Mountain", 3)]), "battlefield": of(&[("Hill Brute", 1)]),
+         "library": of(&[("Stern Refusal", 1), ("Tide Drake", 2), ("Mountain", 4)])},
+    ]});
+    let (net, reader, mut start) = asked_at(&cards, &position, &[("Mountain", 4.0)]);
+    start.set("hand:opponent:Mountain".into(), 0.0);
+    for (name, n) in [
+        ("Stern Refusal", 1.0),
+        ("Tide Drake", 2.0),
+        ("Mountain", 7.0),
+    ] {
+        start.set(sym!("lib:opponent:{name}"), n);
+    }
+    for apart in [false, true] {
+        let how = Reading {
+            apart,
+            ..reading(2, 100_000, true)
+        };
+        let read = weigh(&net, &reader, &start, how);
+        let moves = read.get("moves").items().iter();
+        let best = moves.filter_map(|m| m.get("value").num());
+        let best = best.fold(0.0, f64::max);
+        assert!((best - 0.875).abs() < 0.01, "{best} {}", read.json(false));
     }
 }
 
