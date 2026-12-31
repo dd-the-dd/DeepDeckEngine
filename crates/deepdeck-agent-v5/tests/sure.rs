@@ -162,17 +162,16 @@ fn an_answer_left_out_is_not_an_answer_they_lack() {
 /// 120 hands 36 hold the spell, and 15 a blue card beside it.
 #[test]
 fn an_answer_paid_with_a_hidden_card_is_there_as_often_as_both_are() {
-    let own = || ir!({"kind": "self"});
-    let mine = || ir!({"kind": "controllerOf", "object": own()});
-    let blue = ir!({"kind": "exileCard", "where": {"kind": "colorContains", "value": "Blue"},
-        "zone": {"kind": "hand", "player": mine()}});
-    let gains =
-        ir!({"kind": "gainLife", "amount": {"kind": "integer", "value": 3}, "player": mine()});
-    let balm = ir!({"name": "Balm", "typeLine": "Instant", "manaCost": "{U}", "rules": Ir::list(vec![
-        ir!({"kind": "keywordAbility", "source": own(),
-             "ability": {"kind": "alternativeCost", "costs": Ir::list(vec![blue])}}),
-        ir!({"kind": "spellAbility", "source": own(), "effects": Ir::list(vec![gains])}),
-    ])});
+    let balm = Ir::parse(
+        r#"{"name": "Balm", "typeLine": "Instant", "manaCost": "{U}", "rules": [
+        {"kind": "keywordAbility", "source": {"kind": "self"}, "ability": {"kind": "alternativeCost", "costs": [
+            {"kind": "exileCard", "where": {"kind": "colorContains", "value": "Blue"},
+             "zone": {"kind": "hand", "player": {"kind": "controllerOf", "object": {"kind": "self"}}}}]}},
+        {"kind": "spellAbility", "source": {"kind": "self"}, "effects": [
+            {"kind": "gainLife", "amount": {"kind": "integer", "value": 3},
+             "player": {"kind": "controllerOf", "object": {"kind": "self"}}}]}]}"#,
+    )
+    .expect("a card");
     let merfolk = ir!({"name": "Merfolk", "typeLine": "Creature — Merfolk", "manaCost": "{U}", "power": "1",
         "toughness": "1", "rules": Ir::list(Vec::<Ir>::new())});
     let quick: [Body; 1] = [("Quick", 2, 2)];
