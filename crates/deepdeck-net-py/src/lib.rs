@@ -284,7 +284,13 @@ impl Reader {
             let net = std::rc::Rc::new(self.0.fork());
             let reader = racing(net.clone(), &decks);
             let began = std::time::Instant::now();
-            let mut search = Search::new(net, &reader, &marking, (turns, opens), rounds);
+            let mut search = Search::new(
+                net,
+                &reader,
+                &reader.asked(&marking),
+                (turns, opens),
+                rounds,
+            );
             search.run(&|s| began.elapsed().as_secs_f64() >= seconds || s.positions() >= positions);
             search
                 .told()

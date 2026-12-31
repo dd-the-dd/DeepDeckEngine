@@ -44,8 +44,8 @@ fn a_loop_ends_within_the_same_renewal_however_many_swaps_it_takes() {
         ]});
         let mut marking = None;
         cards.play(&there, |state, request| {
-            let raw = asked(state, request).game.raw;
-            marking = Some(observed_marking(&net, &raw, "me", None));
+            let raw = &asked(state, request).game.raw;
+            marking = Some(observed_marking(&net, raw, "me", None));
             None
         });
         let start = marking.expect("a decision");

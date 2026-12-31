@@ -9,6 +9,7 @@ use super::duel::{
     Begins, Body, Brake, Card, Cost, Duel, Line, Lock, Need, Race, Seat, Source, Table, Unit, Way,
 };
 use super::opened::{Hazard, in_turn};
+use super::position::{Hidden, Position};
 use super::search::Finished;
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
@@ -933,6 +934,18 @@ impl Reader {
 
     pub fn player(&self, side: usize) -> Sym {
         self.sides[side].q
+    }
+    /// The position as the search takes it: their hand counted, mine shown to them.
+    pub fn asked(&self, marking: &Marking) -> Position {
+        let hidden = self.position(marking).seats[1].hidden;
+        Position {
+            seen: marking.clone(),
+            theirs: Hidden::Counted {
+                cards: hidden,
+                among: self.unseen(marking),
+            },
+            mine: Hidden::Shown,
+        }
     }
     /// The other side's cards nobody has seen, its hidden hand and its library together.
     pub fn unseen(&self, marking: &Marking) -> Vec<(Sym, u8)> {

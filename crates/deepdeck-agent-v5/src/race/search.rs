@@ -17,6 +17,7 @@
 //! active player only attacks and passes; each cost is paid one way; counterspells are not played, for the net gives them no
 //! target. A request this search cannot read is `stuck`: it keeps the bounds -1 and 1.
 
+use super::position::{Hidden, Position};
 use super::read::Reader;
 use crate::search::mover::Mover;
 use deepdeck_net::zones::{STEPS, phase_place};
@@ -144,7 +145,7 @@ pub struct Search<'a> {
     turns: usize,
     /// The turns played for each side to read its hazard.
     opens: usize,
-    /// 1: my turn; 2: theirs too.
+    /// 1: up to the end of my turn; 2: of theirs too.
     rounds: u8,
     nodes: Vec<Node>,
     known: FxHashMap<u64, u32>,
@@ -169,22 +170,25 @@ fn ways(n: i64, k: i64) -> f64 {
 }
 
 impl<'a> Search<'a> {
+    /// Built for one kind of position only: `theirs` counted, `mine` shown (what it finds is then a floor, my secrets worth nothing).
     /// `root`: a position of the net with my library named. The other side's unseen cards are named here, by what its list has
     /// left, hidden hand included: any of them is as likely as any other to be next.
     pub fn new(
         net: Rc<Live>,
         reader: &'a Reader,
-        root: &Marking,
+        root: &Position,
         (turns, opens): (usize, usize),
         rounds: u8,
     ) -> Self {
         let players = [reader.player(0), reader.player(1)];
         let mover = |q: Sym| Mover::new(net.clone(), q, None, true, true, None);
-        let mut start = net.settle(root);
+        let mut start = net.settle(&root.seen);
         let o = players[1];
         if named(&start, "lib", o).is_empty() {
-            for (name, n) in reader.unseen(&start) {
-                start.set(sym!("lib:{o}:{name}"), n as f64);
+            if let Hidden::Counted { among, .. } = &root.theirs {
+                for (name, n) in among {
+                    start.set(sym!("lib:{o}:{name}"), f64::from(*n));
+                }
             }
         }
         let mut out = Self {
@@ -269,7 +273,10 @@ impl<'a> Search<'a> {
         let (round, mark) = (node.round, (node.dealt, node.deal));
         self.opened += 1;
         let over = self.result(&at).or_else(|| {
-            let ends = round >= self.rounds;
+            // (the last cleanup read: just before the other side renews, for all that comes before takes no time)
+            let last = round + 1 == self.rounds;
+            let ends = round >= self.rounds
+                || last && self.active(&at).is_some_and(|(_, step)| step == "cleanup");
             // (what is still due is opened first, even past the last turn read)
             let done = ends.then(|| Finished::of(&self.net, &at).ok()).flatten()?;
             Some(self.reader.stands(&done, self.turns, self.opens))
@@ -698,41 +705,9 @@ impl<'a> Search<'a> {
         Ok((self.side(chooses), made))
     }
 
-    /// The bounds and the estimate of a node, from its branches.
     fn weigh(&mut self, id: u32) {
-        let node = &self.nodes[id as usize];
-        let kids = || {
-            node.branches
-                .iter()
-                .map(|(p, to, _)| (*p, &self.nodes[*to as usize]))
-        };
-        let most = |of: &dyn Fn(&Node) -> f64| kids().map(|(_, n)| of(n)).fold(-1.0, f64::max);
-        let least = |of: &dyn Fn(&Node) -> f64| kids().map(|(_, n)| of(n)).fold(1.0, f64::min);
-        let (low, high, seen) = match node.kind {
-            Kind::Mine if node.dealt => {
-                let blind = &self.nodes[node.branches[0].1 as usize];
-                (blind.low, most(&|n| n.high), blind.seen)
-            }
-            Kind::Mine => {
-                let seen = kids().filter_map(|(_, n)| n.seen).reduce(f64::max);
-                (most(&|n| n.low), most(&|n| n.high), seen)
-            }
-            Kind::Theirs => {
-                let seen = kids().filter_map(|(_, n)| n.seen).reduce(f64::min);
-                (least(&|n| n.low), least(&|n| n.high), seen)
-            }
-            Kind::Chance => {
-                let sum = |of: &dyn Fn(&Node) -> f64| kids().map(|(p, n)| p * of(n)).sum::<f64>();
-                let there = kids().filter(|(_, n)| n.seen.is_some());
-                let all: f64 = there.map(|(p, _)| p).sum();
-                let seen = kids().filter_map(|(p, n)| Some(p * n.seen?)).sum::<f64>();
-                (
-                    sum(&|n| n.low),
-                    sum(&|n| n.high),
-                    (all > 0.0).then(|| seen / all),
-                )
-            }
-            _ => return,
+        let Some((low, high, seen)) = weighed(&self.nodes, id) else {
+            return;
         };
         let node = &mut self.nodes[id as usize];
         // (bounds never widen: another way to the same position may have been weighed since)
@@ -847,11 +822,51 @@ impl<'a> Search<'a> {
             "moves": Ir::list(moves.collect::<Vec<Ir>>()),
             // (the ways to win found, by the renewals the other side had before)
             "won": Ir::list((0..self.rounds).map(won).collect::<Vec<Ir>>()),
-            "opened": self.opened as i64, "positions": self.nodes.len() as i64, "merged": self.merged as i64,
+            "mine": "shown", "opened": self.opened as i64, "positions": self.nodes.len() as i64, "merged": self.merged as i64,
             "valued": self.valued as i64, "waiting": kinds(Kind::Open), "mine": kinds(Kind::Mine),
             "theirs": kinds(Kind::Theirs), "chances": kinds(Kind::Chance), "stuck": Ir::map(stuck.collect::<Vec<_>>())
         })
     }
+}
+
+/// The bounds and the estimate of a node, from its branches. My nodes before the hidden hand is dealt take one move for all
+/// the hands it may be: the chances are weighed below that choice, never above it.
+fn weighed(nodes: &[Node], id: u32) -> Option<(f64, f64, Option<f64>)> {
+    let node = &nodes[id as usize];
+    let kids = || {
+        node.branches
+            .iter()
+            .map(|(p, to, _)| (*p, &nodes[*to as usize]))
+    };
+    let most = |of: &dyn Fn(&Node) -> f64| kids().map(|(_, n)| of(n)).fold(-1.0, f64::max);
+    let least = |of: &dyn Fn(&Node) -> f64| kids().map(|(_, n)| of(n)).fold(1.0, f64::min);
+    let (low, high, seen) = match node.kind {
+        Kind::Mine if node.dealt => {
+            let blind = &nodes[node.branches[0].1 as usize];
+            (blind.low, most(&|n| n.high), blind.seen)
+        }
+        Kind::Mine => {
+            let seen = kids().filter_map(|(_, n)| n.seen).reduce(f64::max);
+            (most(&|n| n.low), most(&|n| n.high), seen)
+        }
+        Kind::Theirs => {
+            let seen = kids().filter_map(|(_, n)| n.seen).reduce(f64::min);
+            (least(&|n| n.low), least(&|n| n.high), seen)
+        }
+        Kind::Chance => {
+            let sum = |of: &dyn Fn(&Node) -> f64| kids().map(|(p, n)| p * of(n)).sum::<f64>();
+            let there = kids().filter(|(_, n)| n.seen.is_some());
+            let all: f64 = there.map(|(p, _)| p).sum();
+            let seen = kids().filter_map(|(p, n)| Some(p * n.seen?)).sum::<f64>();
+            (
+                sum(&|n| n.low),
+                sum(&|n| n.high),
+                (all > 0.0).then(|| seen / all),
+            )
+        }
+        _ => return None,
+    };
+    Some((low, high, seen))
 }
 
 /// The orders of these cards, each once.
@@ -926,6 +941,51 @@ mod tests {
         let net = Live::new(Arc::new(net));
         assert!(Finished::of(&net, &holding(&[("bf:me:Bear", 1.0)])).is_err());
         assert!(Finished::of(&net, &holding(&[("gone", 1.0)])).is_ok());
+    }
+
+    fn node(kind: Kind, value: f64, dealt: bool, branches: &[(f64, u32)]) -> Node {
+        let end = kind == Kind::End;
+        Node {
+            kind,
+            low: if end { value } else { -1.0 },
+            high: if end { value } else { 1.0 },
+            seen: end.then_some(value),
+            branches: branches
+                .iter()
+                .map(|(p, to)| (*p, *to, sym!("{to}")))
+                .collect(),
+            at: None,
+            round: 0,
+            dealt,
+            deal: None,
+        }
+    }
+
+    #[test]
+    fn one_play_is_chosen_for_all_the_hands_it_may_meet() {
+        // two answers, each held half the time; each of my two plays beats one of them and loses to the other
+        let end = |value| node(Kind::End, value, true, &[]);
+        let hand = |a, b| node(Kind::Chance, 0.0, false, &[(0.5, a), (0.5, b)]);
+        let mut nodes = vec![
+            node(Kind::Mine, 0.0, false, &[(1.0, 1), (1.0, 2)]),
+            hand(3, 4),
+            hand(4, 3),
+        ];
+        nodes.extend([end(1.0), end(-1.0)]);
+        for id in [1, 2, 0] {
+            let (low, high, seen) = weighed(&nodes, id).expect("a choice or a chance");
+            let it = &mut nodes[id as usize];
+            (it.low, it.high, it.seen) = (low, high, seen);
+        }
+        // (won less lost: 0 is one half, and not the 1 of who would know which answer it is)
+        assert_eq!(
+            (nodes[0].low, nodes[0].high, nodes[0].seen),
+            (0.0, 0.0, Some(0.0))
+        );
+        // chosen after the deal, it is not claimed as mine: the floor is what I do blindly, only the ceiling sees the hand
+        let mine = node(Kind::Mine, 0.0, true, &[(1.0, 1), (1.0, 0)]);
+        let known = vec![end(1.0), end(-1.0), mine];
+        assert_eq!(weighed(&known, 2), Some((-1.0, 1.0, Some(-1.0))));
     }
 
     #[test]

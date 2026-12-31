@@ -4,6 +4,7 @@
 pub mod clock;
 pub mod duel;
 pub mod opened;
+pub mod position;
 pub mod read;
 pub mod search;
 #[cfg(test)]
