@@ -1120,7 +1120,7 @@ impl TreeAgent {
                 return counted;
             }
         }
-        if let Some(own) = self.goes_on(decision) {
+        if let Some(own) = self.script_goes_on(decision) {
             return own;
         }
         if let Some(own) = self.given_up(decision) {

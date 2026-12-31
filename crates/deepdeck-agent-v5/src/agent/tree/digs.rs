@@ -274,7 +274,7 @@ impl TreeAgent {
     }
 
     /// The next move of the repetition being played, or the answer it has for this question. None: it has none.
-    pub(super) fn goes_on(&self, decision: &Decision) -> Option<Ir> {
+    pub(super) fn script_goes_on(&self, decision: &Decision) -> Option<Ir> {
         let script = self.script.borrow().clone()?;
         let ends = |why: &str| {
             self.count(&format!("script.{why}"));
