@@ -22,7 +22,7 @@
 
 use super::plans::{Plans, Solved, Spot};
 use super::read::Reader;
-use super::search::{Finished, Kind, Mark, Proven, Search, unnamed, view};
+use super::search::{Finished, Kind, Mark, Proven, Search, heard, unnamed, view};
 use deepdeck_net::{Ir, Live, Map, Marking, Sym, ir, sym};
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use std::hash::{Hash, Hasher};
@@ -275,8 +275,12 @@ impl<'a> Game<'a> {
             && mark.cast[0].is_none()
             && let Ok(done) = Finished::of(&self.net, &at)
         {
-            let value = self.values.entry(of(&at));
-            place.value = *value.or_insert_with(|| self.reader.hidden_value(&done));
+            let plain = self.moves.plain(done.marking());
+            let value = self.values.entry(of(&plain));
+            place.value = *value.or_insert_with(|| {
+                let done = Finished::of(&self.net, &plain).ok()?;
+                self.reader.hidden_value(&done)
+            });
             place.done = true;
             self.valued += 1;
             self.unread += usize::from(place.value.is_none());
@@ -362,14 +366,15 @@ impl<'a> Game<'a> {
         let names: Vec<Sym> = made.iter().map(|m| m.2).collect();
         let players = [self.reader.player(0), self.reader.player(1)];
         let tells = whose.filter(|side| self.secret(&at, usize::from(*side)));
-        let here = tells.map(|_| view(&at, &players, (round, told, mark.seen())));
+        let shown = [0, 1].map(|i| self.moves.unshown(&at, i));
+        let here = tells.map(|_| view(&at, &players, (round, told, mark.seen(), &shown)));
         let mut to: Vec<(f64, u32)> = vec![];
         for (p, after, name, mark) in made {
             let turn = (self.first + usize::from(round)) % 2;
             let turned = self.moves.active(&after).is_some_and(|a| a.0 != turn);
             let told = here.map_or(told, |here| {
                 let mut hasher = FxHasher::default();
-                (here, name).hash(&mut hasher);
+                (here, heard(name)).hash(&mut hasher);
                 hasher.finish()
             });
             to.push((p, self.put(after, round + u8::from(turned), told, mark)));
@@ -391,6 +396,7 @@ impl<'a> Game<'a> {
                         mark.seen(),
                         mark.own(side.into()),
                         &names,
+                        &shown,
                     ),
                 );
                 let set = *self.sets.entry(key).or_insert(next);

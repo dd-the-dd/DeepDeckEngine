@@ -2,6 +2,7 @@
 //! anything, and it asks nothing of v5's playouts. Nothing here is drawn at random.
 
 pub mod belief;
+pub mod cells;
 pub mod clock;
 pub mod duel;
 pub mod game;

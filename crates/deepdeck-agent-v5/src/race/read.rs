@@ -1131,6 +1131,15 @@ impl Reader {
         let names = self.sides[1].names.iter().copied();
         names.zip(pool).filter(|(_, n)| *n > 0).collect()
     }
+    /// The cards of a side a line needs in its graveyard, or that are cast from there: the estimate tells each from the others.
+    pub fn returned(&self, side: usize) -> Vec<Sym> {
+        let of = &self.sides[side];
+        let needs = of.table.lines.iter().flat_map(|line| &line.needs);
+        let binned: Vec<u8> = needs.flat_map(|need| need.binned.clone()).collect();
+        let cards = of.names.iter().zip(&of.table.cards).enumerate();
+        let kept = cards.filter(|(k, (_, card))| card.returns || binned.contains(&(*k as u8)));
+        kept.map(|(_, (name, _))| *name).collect()
+    }
     pub fn names(&self, side: usize) -> &[Sym] {
         &self.sides[side].names
     }
