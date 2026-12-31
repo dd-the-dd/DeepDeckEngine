@@ -880,13 +880,21 @@ impl<'a> Grid<'a> {
             }
         }
         // (what I do now is first worth what comes when I do nothing)
-        let first = self.nodes[0].half && !order.is_empty();
+        let root = self.nodes[0].half;
+        let first = root && self.leaves.iter().any(|l| l.known.contains(&Known::No));
         if self.cells < CELLS && self.held < HELD && self.nodes.len() < self.read.positions {
             let half = self.nodes.iter().enumerate();
             let half = half.filter(|n| n.1.half && !n.1.shut && !first);
             order.extend(half.map(|(id, _)| ((gain[2] * halves[id]) as f32, u32::MAX, id as u32)));
         } else if self.nodes.iter().any(|n| n.half) {
             *self.stuck.entry(sym!("too many positions")).or_insert(0) = 1;
+        }
+        // (and then my moves are found before anything else is read)
+        if let Some(moves) = order
+            .iter_mut()
+            .find(|o| root && (o.1, o.2) == (u32::MAX, 0))
+        {
+            moves.0 = f32::INFINITY;
         }
         order.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
         order
