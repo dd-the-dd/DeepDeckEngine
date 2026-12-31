@@ -1917,36 +1917,6 @@ impl<'a> Search<'a> {
         let tried = |to: &u32| self.nodes[*to as usize].tried;
         tied.into_iter().min_by_key(tried)
     }
-    /// Where the least is known: from the root down the widest branch, with all the branches met. For a look at a search.
-    pub fn doubt(&self) -> Vec<String> {
-        let (mut id, mut out) = (0u32, vec![]);
-        for _ in 0..40 {
-            let node = &self.nodes[id as usize];
-            let gap = |to: u32| self.nodes[to as usize].sure.1 - self.nodes[to as usize].sure.0;
-            let told = node.branches.iter().map(|(p, to, name)| {
-                let kid = &self.nodes[*to as usize];
-                let (low, high) = kid.sure;
-                format!(
-                    "{name} {p:.2} [{low:.2} {high:.2}] {:?} {}{}",
-                    kid.seen,
-                    u8::from(kid.spent),
-                    kid.tried
-                )
-            });
-            out.push(format!(
-                "{:?} {id}: {}",
-                node.kind,
-                told.collect::<Vec<_>>().join("; ")
-            ));
-            let next = node.branches.iter().map(|b| b.1).filter(|to| *to > id);
-            let Some(next) = next.max_by(|a, b| gap(*a).total_cmp(&gap(*b))) else {
-                break;
-            };
-            id = next;
-        }
-        out
-    }
-
     /// The moves of the root, best estimate first, with what the other side then threatens. For order and explanation: no proof.
     pub fn threats(&self) -> Vec<(Sym, Option<Threat>)> {
         let root = &self.nodes[0];
