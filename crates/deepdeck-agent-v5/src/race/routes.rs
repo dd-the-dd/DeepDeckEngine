@@ -11,6 +11,10 @@
 //! one spell to come, a tax adds its mana to the first spell, each once. What has several uses has the best of them for its
 //! player, and pays its own price (`Plan`).
 //!
+//! Neither side plans on what it does not see. The other side's plan is the best against the hand it may think I hold, any of my
+//! unseen cards as likely as any other (`unseen`); I then answer that plan with the hand I have. Mine is made against its hidden
+//! cards, counted the same way.
+//!
 //! Estimates, and no bounds: the threats still to draw count as their average and come evenly spread, cards that draw or look are
 //! so many cards more, colours are not looked at, the other side blocks with what it has now. Not read at all: discard, abilities
 //! that take life, lands destroyed, what puts a blocker in the air.
@@ -750,6 +754,18 @@ struct Match<'a> {
     seats: [&'a Seat; 2],
     first: usize,
     begins: Begins,
+    /// My side as the other sees it. None: it sees my hand.
+    seen: Option<Seat>,
+}
+
+/// A side as the other sees it: its hand among its unseen cards.
+pub fn unseen(seat: &Seat) -> Seat {
+    let mut out = seat.clone();
+    for card in out.hand.drain(..).chain(out.top.drain(..)) {
+        out.pool[usize::from(card)] += 1;
+    }
+    out.hidden += seat.hand.len();
+    out
 }
 
 impl Match<'_> {
@@ -803,30 +819,50 @@ impl Match<'_> {
         .flatten()
     }
     fn settle(&self) -> ([Plan; 2], [[f64; MOST]; 2], Arrival) {
-        let mut plans = [FIRST; 2];
+        let Some(seen) = &self.seen else {
+            return self.improve([FIRST; 2], &[0, 1, 0, 1]);
+        };
+        // (its plan first, against what it sees of me; then mine, against that plan)
+        let theirs = Match {
+            seats: [seen, self.seats[1]],
+            seen: None,
+            tables: self.tables,
+            first: self.first,
+            begins: self.begins,
+        };
+        let (plans, _, _) = theirs.improve([FIRST; 2], &[0, 1, 0, 1]);
+        self.improve([FIRST, plans[1]], &[0, 0])
+    }
+    /// Each side in turn, one use at a time: a good answer to the other's plan, not a proof of the best.
+    fn improve(
+        &self,
+        mut plans: [Plan; 2],
+        turns: &[usize],
+    ) -> ([Plan; 2], [[f64; MOST]; 2], Arrival) {
         let mut both = [self.hazard(0, plans), self.hazard(1, plans)];
         let mut found = self.told(&both);
         let ahead = |r: &Arrival, q: usize| {
             let lead = r.mine - r.theirs;
             if q == 0 { lead } else { -lead }
         };
-        // (each side in turn, one use at a time: a good answer to the other's plan, not a proof of the best)
-        for q in [0, 1, 0, 1] {
+        for q in turns.iter().copied() {
             for bit in 0..5 {
                 let Some(plan) = self.others(q, plans[q]).nth(bit) else {
                     break;
                 };
                 let mut tried = plans;
                 tried[q] = plan;
-                let mine = plan.opens == plans[q].opens && plan.digs == plans[q].digs;
-                let other = if mine {
-                    self.hazard(1 - q, tried)
-                } else {
-                    both[1 - q]
-                };
+                // (what only concerns its own way there leaves the other's as it is)
+                let own = Plan {
+                    opens: plan.opens,
+                    digs: plan.digs,
+                    ..plans[q]
+                } == plan;
                 let mut next = both;
                 next[q] = self.hazard(q, tried);
-                next[1 - q] = other;
+                if !own {
+                    next[1 - q] = self.hazard(1 - q, tried);
+                }
                 let result = self.told(&next);
                 if ahead(&result, q) > ahead(&found, q) + 1e-9 {
                     (plans, both, found) = (tried, next, result);
@@ -838,14 +874,42 @@ impl Match<'_> {
 }
 
 /// The race at a settled position, `first` having the turn or about to.
-pub fn arrival(tables: [&Table; 2], seats: [&Seat; 2], first: usize, begins: Begins) -> Arrival {
+/// `shown`: the other side sees my hand.
+pub fn arrival(
+    tables: [&Table; 2],
+    seats: [&Seat; 2],
+    first: usize,
+    begins: Begins,
+    shown: bool,
+) -> Arrival {
     let race = Match {
         tables,
         seats,
         first,
         begins,
+        seen: (!shown).then(|| unseen(seats[0])),
     };
     race.settle().2
+}
+
+/// The same with both hands named: each side plans on what it sees, and the plans then meet.
+pub fn both_blind(tables: [&Table; 2], seats: [&Seat; 2], first: usize, begins: Begins) -> Arrival {
+    let race = |seats| Match {
+        tables,
+        seats,
+        first,
+        begins,
+        seen: None,
+    };
+    let hidden = [unseen(seats[0]), unseen(seats[1])];
+    let mine = race([seats[0], &hidden[1]])
+        .improve([FIRST; 2], &[0, 1, 0])
+        .0[0];
+    let theirs = race([&hidden[0], seats[1]])
+        .improve([FIRST; 2], &[1, 0, 1])
+        .0[1];
+    let real = race(seats);
+    real.told(&[0, 1].map(|q| real.hazard(q, [mine, theirs])))
 }
 
 /// For the record: the hazards of both sides, mine first, and what each does with its cards.
@@ -854,12 +918,14 @@ pub fn told(
     seats: [&Seat; 2],
     first: usize,
     begins: Begins,
+    shown: bool,
 ) -> [(Vec<f64>, String); 2] {
     let race = Match {
         tables,
         seats,
         first,
         begins,
+        seen: (!shown).then(|| unseen(seats[0])),
     };
     let (plans, both, _) = race.settle();
     [0, 1].map(|q| (both[q].to_vec(), format!("{:?}", plans[q])))
@@ -1027,13 +1093,13 @@ mod tests {
         }];
         let it = seat(0, &[40]);
         is(
-            arrival([&mine, &none], [&me, &it], 0, Begins::Turn).mine,
+            arrival([&mine, &none], [&me, &it], 0, Begins::Turn, true).mine,
             1.0,
         );
         // without it: only what the lock leaves
         me.hand = vec![1];
         assert_eq!(
-            arrival([&mine, &none], [&me, &it], 0, Begins::Turn).value(),
+            arrival([&mine, &none], [&me, &it], 0, Begins::Turn, true).value(),
             None
         );
     }
@@ -1047,7 +1113,7 @@ mod tests {
         let with = |card: u8| {
             let mut me = me.clone();
             me.hand.push(card);
-            let found = arrival([&table, their], [&me, it], 0, Begins::Turn);
+            let found = arrival([&table, their], [&me, it], 0, Begins::Turn, true);
             found.value().expect("a value")
         };
         with(0) - with(1)
@@ -1157,7 +1223,7 @@ mod tests {
             let with = |card: u8| {
                 let mut me = me.clone();
                 me.hand.push(card);
-                arrival([table, &plain()], [&me, &it], 0, Begins::Turn).mine
+                arrival([table, &plain()], [&me, &it], 0, Begins::Turn, true).mine
             };
             with(0) - with(1)
         };
@@ -1190,5 +1256,42 @@ mod tests {
         is(read(&it), 1.0);
         it.hand = vec![0];
         is(read(&it), 0.1);
+    }
+
+    #[test]
+    fn a_plan_against_me_is_made_on_what_is_seen_of_me() {
+        // their creature can hold mine back or attack: it attacks when it does not know that I hold the removal
+        let bolt = Card {
+            brake: Some(Brake::Kill { upto: 3.0 }),
+            burn: 3.0,
+            ..spell(1)
+        };
+        let table = Table {
+            cards: vec![bolt, Card::default()],
+            lines: vec![],
+        };
+        let ground = |power: f64| {
+            there(Body {
+                flies: false,
+                ..beast(power, 3.0)
+            })
+        };
+        let mut me = seat(3, &[1, 39]);
+        me.hand = vec![0];
+        me.units = vec![ground(2.0)];
+        let mut it = seat(3, &[40]);
+        it.units = vec![ground(4.0)];
+        for shown in [true, false] {
+            let found = arrival([&table, &plain()], [&me, &it], 0, Begins::Turn, shown);
+            assert!((found.mine + found.theirs + found.unread - 1.0).abs() < 1e-9);
+        }
+        let blind = unseen(&me);
+        assert_eq!((blind.hand.len(), blind.hidden, blind.pool[0]), (0, 1, 2));
+        // it never does better for not seeing
+        let value = |shown| {
+            let found = arrival([&table, &plain()], [&me, &it], 0, Begins::Turn, shown);
+            found.mine - found.theirs
+        };
+        assert!(value(false) >= value(true) - 1e-9);
     }
 }

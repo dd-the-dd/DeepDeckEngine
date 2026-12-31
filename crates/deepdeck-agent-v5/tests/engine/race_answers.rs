@@ -43,7 +43,7 @@ fn read_at(cards: &Match, there: &[Value], hand: &[Value]) -> Ir {
         }
     });
     let reader = Reader::new(net.clone(), "me".into(), [&decks[0], &decks[1]]);
-    decide(&net, &reader, &start, 2, 60.0, 20_000)
+    decide(&net, &reader, &start, 2, 40.0, 12_000)
 }
 
 /// The proven ceiling of each move, by what its name holds.
@@ -63,7 +63,7 @@ fn only_the_moves_that_leave_no_answer_are_proven_lost() {
     let cards = Match::new(&[MOUNTAIN, JOLT, WALL], &[MOUNTAIN, OGRE]);
     let hand = [at("Quick Jolt", json!({}))];
     let read = read_at(&cards, &[at("Mountain", json!({}))], &hand);
-    let all = read.get("moves").json(false);
+    let all = read.json(false);
     // at the creature now, or kept for its attack: I live
     assert_eq!(ceiling(&read, &["pass"]), [1.0], "{all}");
     assert_eq!(ceiling(&read, &["Hill Brute"]), [1.0], "{all}");
@@ -80,9 +80,16 @@ fn only_the_moves_that_leave_no_answer_are_proven_lost() {
 #[test]
 fn a_block_keeps_a_line_alive_and_nothing_at_all_loses_it() {
     let cards = Match::new(&[MOUNTAIN, JOLT, WALL], &[MOUNTAIN, OGRE]);
-    let blocked = read_at(&cards, &[at("Old Rampart", json!({}))], &[]);
-    assert_eq!(ceiling(&blocked, &["pass"]), [1.0]);
-    let lost = read_at(&cards, &[at("Mountain", json!({}))], &[]);
+    // (a land to play, so that there is something to decide)
+    let land = [at("Mountain", json!({}))];
+    let blocked = read_at(&cards, &[at("Old Rampart", json!({}))], &land);
+    assert_eq!(
+        ceiling(&blocked, &["pass"]),
+        [1.0],
+        "{}",
+        blocked.json(false)
+    );
+    let lost = read_at(&cards, &[at("Mountain", json!({}))], &land);
     let of = lost.get("sure").items().to_vec();
     assert_eq!(of[1].num(), Some(0.0), "{}", lost.json(false));
     // and it was closed by the first pass, nothing of the hidden hand dealt

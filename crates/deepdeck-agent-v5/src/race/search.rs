@@ -14,8 +14,8 @@
 //! estimate only what I can commit to blindly, to pass. The other side is taken to know my hand, the worst case for me.
 //!
 //! The game searched is smaller than the real one. A player answers what is on the stack, and an attack before the damage;
-//! outside its main phases the active player only attacks and passes; each cost is paid one way; counterspells are not played,
-//! for the net gives them no target. A request this search cannot read is `stuck`: it keeps the bounds -1 and 1.
+//! outside its main phases the active player only attacks and passes; each cost is paid one way; a counterspell stops the
+//! spell on top of the stack, whose player pays what is asked whenever it can. A request this search cannot read is `stuck`: it keeps the bounds -1 and 1.
 //!
 //! A first pass takes one side's spells and abilities away (`mutes`); it still attacks, blocks and does what is forced. Fewer
 //! choices for the other side: its value is a ceiling of mine. Fewer for me: a floor. No hand has to be dealt for the first, so
@@ -24,6 +24,7 @@
 use super::position::{Hidden, Position};
 use super::read::{Reader, Threat};
 use crate::search::mover::Mover;
+use crate::search::turn_tree::Contresort;
 use deepdeck_net::zones::{STEPS, phase_place};
 use deepdeck_net::{Ir, Live, Map, Marking, Sym, Transition, ir, marking_key, sym};
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
@@ -106,7 +107,7 @@ fn unnamed_in_graveyard(marking: &Marking, q: Sym) -> i64 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Open,
     Mine,
     Theirs,
@@ -138,9 +139,9 @@ struct Node {
 }
 
 /// What a position asks for: a kind of node, and its branches still to be made.
-type Next = (Kind, Vec<(f64, Marking, Sym, Mark)>);
+pub(super) type Next = (Kind, Vec<(f64, Marking, Sym, Mark)>);
 /// What a branch changes of (the hidden hand was dealt, the class to deal next).
-type Mark = (bool, Option<u8>);
+pub(super) type Mark = (bool, Option<u8>);
 
 pub struct Search<'a> {
     net: Rc<Live>,
@@ -252,6 +253,11 @@ impl<'a> Search<'a> {
         out
     }
 
+    /// The position it starts from, the other side's unseen cards named.
+    pub(super) fn start(&self) -> Option<Marking> {
+        self.nodes[0].at.clone()
+    }
+
     fn put(&mut self, at: Marking, round: u8, mark: Mark) -> u32 {
         let key = key(&at, round, mark);
         if let Some(found) = self.known.get(&key) {
@@ -278,7 +284,7 @@ impl<'a> Search<'a> {
         id
     }
 
-    fn result(&self, m: &Marking) -> Option<f64> {
+    pub(super) fn result(&self, m: &Marking) -> Option<f64> {
         let lost = |i: usize| {
             let (q, o) = (self.players[i], self.players[1 - i]);
             m.at(sym!("Lost:{q}")) >= 1.0 || m.at(sym!("Victory:{o}")) >= 1.0
@@ -291,7 +297,7 @@ impl<'a> Search<'a> {
         }
     }
 
-    fn active(&self, m: &Marking) -> Option<(usize, &'static str)> {
+    pub(super) fn active(&self, m: &Marking) -> Option<(usize, &'static str)> {
         (0..2).find_map(|i| {
             let step = STEPS
                 .iter()
@@ -415,7 +421,7 @@ impl<'a> Search<'a> {
         out.compact()
     }
 
-    fn next(&self, m: &Marking, mark: Mark) -> Result<Next, Sym> {
+    pub(super) fn next(&self, m: &Marking, mark: Mark) -> Result<Next, Sym> {
         let keep = |list: Vec<(f64, Marking, Sym)>| {
             list.into_iter()
                 .map(|(p, m, name)| (p, m, name, mark))
@@ -678,6 +684,7 @@ impl<'a> Search<'a> {
     }
 
     /// The casts, lands and abilities of a player, each paid for.
+    /// A counterspell is one only with a spell of the other side on top of the stack that it stops.
     fn moves(&self, m: &Marking, i: usize) -> Vec<(Marking, Sym)> {
         if self.mutes == Some(i) {
             return vec![];
@@ -691,10 +698,67 @@ impl<'a> Search<'a> {
             if t.side == Some(q)
                 && ["cast", "land", "activate", "attach"].contains(&t.kind.as_str())
             {
-                out.push((after, last.transition));
+                let after = match t.card.and_then(|c| self.reader.counter(i, c)) {
+                    Some(by) => self.countered(m, after, i, by),
+                    None => Some(after),
+                };
+                out.extend(after.map(|after| (after, last.transition)));
             }
         }
         out
+    }
+
+    /// `after`: this counterspell was paid for. The spell on top of the stack goes to the graveyard, unless its player can pay
+    /// what is asked: it does then.
+    fn countered(
+        &self,
+        before: &Marking,
+        after: Marking,
+        i: usize,
+        by: &Contresort,
+    ) -> Option<Marking> {
+        let r = self.players[1 - i];
+        let held = *self.net.waiting(before).first()?;
+        let id = held.as_str().strip_prefix(&format!("held:{r}:"))?;
+        let spell = self.net.transitions.get(Sym::new(id))?;
+        if !self.reader.stops(i, by, &spell, before) {
+            return None;
+        }
+        if let Some(paid) = by.taxe.and_then(|n| self.pays(&after, r, n as f64)) {
+            return Some(paid);
+        }
+        let mut out = after;
+        for place in self.net.waiting(&out) {
+            out.set(place, 0.0);
+        }
+        if let Some(card) = spell.card.filter(|c| spell.takes(sym!("hand:{r}:{c}"))) {
+            if out.at(sym!("gyExile:{r}")) < 1.0 {
+                out.add(sym!("gy:{r}:{card}"), 1.0);
+                out.add(sym!("gy:{r}"), 1.0);
+            }
+        }
+        Some(self.net.settle(&out.compact()))
+    }
+    /// So much mana paid by `q`, None if it cannot.
+    fn pays(&self, m: &Marking, q: Sym, n: f64) -> Option<Marking> {
+        let pool = sym!("mana:{q}");
+        let mut out = m.clone();
+        while out.at(pool) < n {
+            let moves = self.net.enabled_transitions(&out);
+            let make = moves.iter().find(|t| t.is("mana") && t.side == Some(q))?;
+            let after = self.net.fire(&out, make);
+            if after.at(pool) <= out.at(pool) {
+                return None;
+            }
+            out = after;
+        }
+        out.add(pool, -n);
+        for c in ["W", "U", "B", "R", "G"] {
+            // (no more of a colour than there is in all)
+            let place = sym!("mana:{q}:{c}");
+            out.set(place, out.at(place).min(out.at(pool)));
+        }
+        Some(out.compact())
     }
 
     /// What a player owes: a trigger, a card put back or discarded, a permanent given up.

@@ -8,6 +8,7 @@ mod agent;
 mod memory;
 
 use deepdeck_agent_v5::deck::deck_lines::{DeckLines, MAX_LINES};
+use deepdeck_agent_v5::race::game::weigh;
 use deepdeck_agent_v5::race::read::{Deck, Reader as Race};
 use deepdeck_agent_v5::race::search::decide;
 use deepdeck_agent_v5::race::told;
@@ -267,13 +268,19 @@ impl Reader {
         found.map_err(|_| bad("the hazards were not read"))
     }
     /// Who arrives first from each of these positions, as JSON: the estimate of a leaf of the search, and its cost.
-    fn arrivals(&self, positions: Vec<Bound<'_, PyDict>>, decks: &str) -> PyResult<String> {
+    #[pyo3(signature = (positions, decks, *, shown=false))]
+    fn arrivals(
+        &self,
+        positions: Vec<Bound<'_, PyDict>>,
+        decks: &str,
+        shown: bool,
+    ) -> PyResult<String> {
         let decks = read(decks)?;
         let positions = positions.iter().map(marking);
         let positions: Vec<Marking> = positions.collect::<PyResult<_>>()?;
         let found = catching(|| {
             let made = racing(std::rc::Rc::new(self.0.fork()), &decks);
-            let told = positions.iter().map(|m| made.arrival_told(m));
+            let told = positions.iter().map(|m| made.arrival_told(m, shown));
             Ir::list(told.collect::<Vec<Ir>>()).json(false)
         });
         found.map_err(|_| bad("the arrivals were not read"))
@@ -294,6 +301,26 @@ impl Reader {
             let net = std::rc::Rc::new(self.0.fork());
             let reader = racing(net.clone(), &decks);
             decide(&net, &reader, &marking, rounds, seconds, positions).json(false)
+        });
+        found.map_err(|_| bad("the search was stopped"))
+    }
+    /// The same decision with one plan a side, neither seeing the other's hand, as JSON. `alone`: as if my hand was seen.
+    #[pyo3(signature = (m, decks, *, rounds=2, seconds=5.0, positions=150_000, alone=false))]
+    #[allow(clippy::too_many_arguments)]
+    fn plans(
+        &self,
+        m: &Bound<'_, PyDict>,
+        decks: &str,
+        rounds: u8,
+        seconds: f64,
+        positions: usize,
+        alone: bool,
+    ) -> PyResult<String> {
+        let (decks, marking) = (read(decks)?, marking(m)?);
+        let found = catching(|| {
+            let net = std::rc::Rc::new(self.0.fork());
+            let reader = racing(net.clone(), &decks);
+            weigh(&net, &reader, &marking, rounds, seconds, positions, alone).json(false)
         });
         found.map_err(|_| bad("the search was stopped"))
     }

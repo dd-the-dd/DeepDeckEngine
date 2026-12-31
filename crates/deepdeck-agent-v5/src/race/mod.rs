@@ -3,7 +3,9 @@
 
 pub mod clock;
 pub mod duel;
+pub mod game;
 pub mod opened;
+pub mod plans;
 pub mod position;
 pub mod read;
 pub mod routes;

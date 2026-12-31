@@ -166,7 +166,7 @@ pub fn case(of: &Ir) -> Ir {
         duel.exact(1_000_000).unwrap_or_default()
     };
     // (the estimate of a leaf beside it, and what it left unread)
-    let found = arrival(duel.tables, duel.seats, duel.first, duel.begins);
+    let found = arrival(duel.tables, duel.seats, duel.first, duel.begins, true);
     let estimate = found.value().map_or(Ir::Null, |v| Ir::from(2.0 * v - 1.0));
     say(&race, duel.first)
         .with("exact", race.value(0))

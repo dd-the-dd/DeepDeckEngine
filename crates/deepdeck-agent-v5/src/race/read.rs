@@ -14,7 +14,7 @@ use super::routes::{self, Arrival, arrival};
 use super::search::Finished;
 use crate::deck::deck_lines::{DeckLines, card_of_kind};
 use crate::deck::win::{WinTargets, share};
-use crate::search::turn_tree::contresort;
+use crate::search::turn_tree::{Contresort, contresort, filtre};
 use deepdeck_net::kinds::{power_of, toughness_left};
 use deepdeck_net::zones::{IN_PLAY_ZONES, KNOWN_DEPTH_CAP, STEPS, WUBRG, phase_place};
 use deepdeck_net::{Expr, Family, Guard, Ir, Live, Map, Marking, Set, Sym, Transition, ir, sym};
@@ -116,6 +116,9 @@ pub struct Position {
 pub struct Reader {
     net: Rc<Live>,
     sides: [Side; 2],
+    /// By side, the rules of its cards, and what its counterspells counter.
+    rules: [Map<Sym, Ir>; 2],
+    counters: [Map<Sym, Contresort>; 2],
     says: FxHashMap<Sym, Says>,
 }
 
@@ -739,7 +742,21 @@ impl Reader {
                 says.insert(*place, Says::Play(s, k as u16, true, false));
             }
         }
-        Self { net, sides, says }
+        let rules = decks.map(|deck| {
+            let named = |c: &Ir| (Sym::from(c.get("name").py_str()), c.clone());
+            deck.cards.iter().map(named).collect::<Map<Sym, Ir>>()
+        });
+        let counters = rules.each_ref().map(|all| {
+            let found = all.iter().filter_map(|(n, c)| Some((*n, contresort(c)?)));
+            found.collect::<Map<Sym, Contresort>>()
+        });
+        Self {
+            net,
+            sides,
+            rules,
+            counters,
+            says,
+        }
     }
     pub fn position(&self, marking: &Marking) -> Position {
         let mut seats = [Seat::default(), Seat::default()];
@@ -988,19 +1005,21 @@ impl Reader {
 
     /// Who arrives first, from what the routes of each side still need: an estimate, what is not read kept apart.
     pub fn stands(&self, at: &Finished) -> Arrival {
-        self.arrival(at.marking())
+        self.arrival(at.marking(), false)
     }
-    pub fn arrival(&self, marking: &Marking) -> Arrival {
+    /// `shown`: the other side sees my hand; off: it plans on the cards I may hold.
+    pub fn arrival(&self, marking: &Marking, shown: bool) -> Arrival {
         let at = self.position(marking);
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        arrival(tables, seats, at.first, at.begins)
+        arrival(tables, seats, at.first, at.begins, shown)
     }
     /// What the other side may do in its next turn, and who arrives first then.
     pub fn threat(&self, marking: &Marking) -> Threat {
+        let shown = false;
         let at = self.position(marking);
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
-        let found = arrival(tables, seats, at.first, at.begins);
-        let both = routes::told(tables, seats, at.first, at.begins);
+        let found = arrival(tables, seats, at.first, at.begins, shown);
+        let both = routes::told(tables, seats, at.first, at.begins, shown);
         // (its creatures and nothing else)
         let bare = Seat {
             hand: vec![],
@@ -1008,7 +1027,7 @@ impl Reader {
             pool: vec![0; seats[1].pool.len()],
             ..seats[1].clone()
         };
-        let board = routes::told(tables, [seats[0], &bare], at.first, at.begins);
+        let board = routes::told(tables, [seats[0], &bare], at.first, at.begins, shown);
         let made = |of: &Seat| of.ready.iter().map(|s| f64::from(s.made)).sum();
         Threat {
             next: both[1].0[0],
@@ -1019,17 +1038,24 @@ impl Reader {
             left: made(&at.seats[0]),
         }
     }
+    /// Won less lost at a position where both hands are named, each side planning on what it sees. None: nothing was read.
+    pub fn hidden_value(&self, at: &Finished) -> Option<f64> {
+        let at = self.position(at.marking());
+        let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
+        let found = routes::both_blind(tables, seats, at.first, at.begins);
+        found.value().map(|v| 2.0 * v - 1.0)
+    }
     /// For the record: the same with each side's hazards, and what reading it cost, the position apart.
-    pub fn arrival_told(&self, marking: &Marking) -> Ir {
+    pub fn arrival_told(&self, marking: &Marking, shown: bool) -> Ir {
         let began = std::time::Instant::now();
         let at = self.position(marking);
         let read = began.elapsed().as_secs_f64();
         let (tables, seats) = ([&at.tables[0], &at.tables[1]], [&at.seats[0], &at.seats[1]]);
         let began = std::time::Instant::now();
-        let found = arrival(tables, seats, at.first, at.begins);
+        let found = arrival(tables, seats, at.first, at.begins, shown);
         let took = began.elapsed().as_secs_f64();
         let share = |x: f64| Ir::from((1e4 * x).round() / 1e4);
-        let both = routes::told(tables, seats, at.first, at.begins);
+        let both = routes::told(tables, seats, at.first, at.begins, shown);
         let side = |q: usize| {
             let (chances, plan) = &both[q];
             let chances = chances.iter().map(|x| share(*x));
@@ -1065,6 +1091,35 @@ impl Reader {
             (me, it, neither)
         };
         ir!({"mine": one(mine), "theirs": one(theirs), "leads": leads, "win": me, "lose": it, "neither": neither})
+    }
+
+    pub fn counter(&self, side: usize, card: Sym) -> Option<&Contresort> {
+        self.counters[side].get(&card)
+    }
+    /// Whether this counterspell of `side` can stop this spell of the other side.
+    pub fn stops(&self, side: usize, by: &Contresort, spell: &Transition, m: &Marking) -> bool {
+        let (Some(owner), Some(card)) = (spell.side, spell.card) else {
+            return false;
+        };
+        let none = Ir::Null;
+        let rules = self.rules[1 - side].get(&card).unwrap_or(&none);
+        let safe = self.net.uncounterable.iter().any(|u| {
+            u.side == owner
+                && u.card.is_none_or(|own| own == card)
+                && u.place.is_none_or(|p| m.at(p) >= 1.0)
+                && (u.card.is_some() || filtre(rules, &u.where_))
+        });
+        spell.is("cast") && filtre(rules, &by.ou) && !safe
+    }
+    /// The cards of a side that stop something of the other's, and that it can pay for now.
+    pub fn stoppers(&self, marking: &Marking, side: usize) -> Vec<Sym> {
+        let at = self.position(marking);
+        let mana: u32 = at.seats[side].ready.iter().map(|s| u32::from(s.made)).sum();
+        let cards = at.tables[side].cards.iter().zip(&self.sides[side].names);
+        let cards = cards.filter(|(c, _)| {
+            (c.brake.is_some() || c.sends.is_some()) && u32::from(c.cost.mana) <= mana
+        });
+        cards.map(|(_, name)| *name).collect()
     }
 
     pub fn player(&self, side: usize) -> Sym {
