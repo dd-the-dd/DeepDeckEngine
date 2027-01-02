@@ -81,7 +81,7 @@ fn readings() -> (Rc<Live>, [Potential; 2]) {
     });
     let of = || Potential::new(net.clone(), None, "me".into(), 0.5, true, true, true);
     let (off, mut on) = (of(), of());
-    on.plan = Some(PlanValues::new(net.clone(), sheet, "me".into()));
+    on.plan = Some(PlanValues::new(net.clone(), sheet, "me".into(), false));
     (net, [off, on])
 }
 
@@ -161,8 +161,9 @@ fn a_creature_out_of_reach_of_the_answers_to_come_counts_more() {
 #[test]
 fn each_further_answer_is_worth_less_and_none_when_it_comes_too_late() {
     // (by hand: 47 cards unseen, 1 in hand, 4 of them worth 1: the mean over four turns of the chance to see one)
-    let one =
+    let kept =
         |others: i64, ready: &[bool]| kept_for(&[(1.0, 4)], 47, 1, &[others], &[0], 40, 0, ready);
+    let one = |others, ready: &[bool]| kept(others, ready)[0];
     let all = [true; 4];
     let none_of = |n: i64| (0..n).fold(1.0, |p, i| p * (43 - i) as f64 / (47 - i) as f64);
     let hand = (1..=4).map(|n| 1.0 - none_of(n)).sum::<f64>() / 4.0;
@@ -170,9 +171,14 @@ fn each_further_answer_is_worth_less_and_none_when_it_comes_too_late() {
     assert!(one(1, &all) < one(0, &all) && one(2, &all) < one(1, &all));
     assert!(one(0, &[true, false, false, false]) < one(0, &all));
     assert_eq!(one(0, &[false; 4]), 0.0);
+    // (the two limits are one with a single size of threat, and apart with two)
+    assert!((kept(0, &all)[0] - kept(0, &all)[1]).abs() < 1e-12);
+    let [high, low] = kept_for(&[(1.0, 4), (0.5, 20)], 47, 5, &[0, 0], &[0, 0], 40, 0, &all);
+    assert!(0.0 < low && low < high);
 }
 
 #[test]
 fn the_sheet_is_off_unless_it_is_asked_for() {
-    assert!(!Switches::of(&Options::default()).plan_values);
+    let on = Switches::of(&Options::default());
+    assert!(!on.plan_values && !on.plan_low);
 }
