@@ -134,6 +134,8 @@ pub struct Switches {
     pub early: bool,
     /// Count what the matchup says of answers held and of threats in play (`PlanValues`). Off unless it is asked for.
     pub plan_values: bool,
+    /// With it, an answer held counts for what it is worth when nothing of what comes is known in advance (`kept_for`).
+    pub plan_low: bool,
 }
 
 impl Switches {
@@ -146,6 +148,7 @@ impl Switches {
                 .find(|(key, _)| *key == *name)
                 .is_none_or(|(_, on)| *on)
         };
+        let asked = |name: &str| options.value.iter().any(|(key, on)| *key == *name && *on);
         Self {
             premove: said("premove"),
             line_values: said("line_values"),
@@ -153,10 +156,8 @@ impl Switches {
             clock: said("clock"),
             stale: said("stale"),
             early: said("early"),
-            plan_values: options
-                .value
-                .iter()
-                .any(|(key, on)| *key == *"plan_values" && *on),
+            plan_values: asked("plan_values"),
+            plan_low: asked("plan_low"),
         }
     }
 }
@@ -580,7 +581,7 @@ impl TreeAgent {
         let sheet = self.sheet.borrow();
         let (list, sheet) = sheet.as_ref()?;
         (self.planner.deck_ids() == [*list])
-            .then(|| PlanValues::new(net.clone(), sheet.clone(), me()))
+            .then(|| PlanValues::new(net.clone(), sheet.clone(), me(), self.on.plan_low))
     }
 
     /// `_lines_of`

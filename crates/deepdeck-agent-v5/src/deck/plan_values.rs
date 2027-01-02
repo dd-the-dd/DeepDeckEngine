@@ -247,7 +247,16 @@ pub struct PlanValues {
     player: Sym,
     sides: Map<Sym, Side>,
     kept: RefCell<FxHashMap<Vec<u64>, f64>>,
+    /// An answer held is worth what it stops used on the first threat worth it, not on the best one still to come.
+    low: bool,
+    /// Each place cut in (zone, side, name).
+    split: RefCell<FxHashMap<Sym, Option<(Sym, Sym, Sym)>>>,
+    /// By (side, answer, card of the other side, its lands): whether it stops it, when nothing else of the position counts.
+    settled: RefCell<FxHashMap<(Sym, Sym, Sym, i64), Option<bool>>>,
 }
+
+/// What a position shows of both sides.
+pub struct Views(Map<Sym, View>);
 
 /// `marking`, but for one creature as it comes into play.
 struct Arriving<'a> {
@@ -290,9 +299,12 @@ fn exactly(total: i64, of: i64, n: i64, k: i64) -> f64 {
     true_div(comb(of, k) * comb(total - of, n - k), comb(total, n).max(1))
 }
 
-/// The worth of one more answer: `harms` (what each card costs unanswered, its copies not seen), the strongest first; the
-/// other player has `hand` of its `unseen` cards. `ready`: by turn, whether I am still there and can pay for it. `others` answers come before it, and those drawn: by threat, how many of the
-/// `mine` unseen cards stop one at least as strong; `unknown` of them are in hand.
+/// The worth of one more answer, in two limits: used on the best threat it will see, all of them known in advance; and used
+/// on the first threat it sees among the strongest ones (the best such rule), nothing known in advance. `harms`: what each
+/// card costs unanswered and its copies not seen, the strongest first; the other player has `hand` of its `unseen` cards.
+/// `others` answers come before this one, and those drawn: by threat, how many of the `mine` unseen cards stop one at least as
+/// strong; `unknown` of them are in hand. `ready`: by turn, whether I am still there and can pay for it.
+#[allow(clippy::too_many_arguments)]
 pub fn kept_for(
     harms: &[(f64, i64)],
     unseen: i64,
@@ -302,24 +314,28 @@ pub fn kept_for(
     mine: i64,
     unknown: i64,
     ready: &[bool],
-) -> f64 {
-    let (mut seen, mut out) = (0, 0.0);
+) -> [f64; 2] {
+    let (mut seen, mut all, mut out, mut low) = (0, 0.0, 0.0, 0.0);
     for (i, (harm, copies)) in harms.iter().enumerate() {
         seen += copies;
+        all += harm * *copies as f64;
         let more = harm - harms.get(i + 1).map_or(0.0, |next| next.0);
         if more <= 0.0 {
             continue;
         }
         let of = seen.min(unseen);
+        let mut chance = 0.0;
         for turn in (0..TURNS).filter(|t| ready[*t as usize]) {
             let (n, d) = ((hand + turn).min(unseen), (unknown + turn).min(mine));
             let also = drawn[i].min(mine);
             let left = (0..=also.min(d))
                 .map(|j| exactly(mine, also, d, j) * at_least(unseen, of, n, 1 + others[i] + j));
-            out += more * left.sum::<f64>() / TURNS as f64;
+            chance += left.sum::<f64>() / TURNS as f64;
         }
+        out += more * chance;
+        low = pymax(low, all / seen as f64 * chance); // (each of them is as likely to come first)
     }
-    out
+    [out, pymin(low, out)]
 }
 
 /// The mean over the turns read of the fewer of `most` and the number of `of` cards seen.
@@ -352,7 +368,7 @@ struct View {
 }
 
 impl PlanValues {
-    pub fn new(net: Rc<Live>, sheet: Rc<Sheet>, player: Sym) -> Self {
+    pub fn new(net: Rc<Live>, sheet: Rc<Sheet>, player: Sym, low: bool) -> Self {
         let mut sides: Map<Sym, Side> = net.players.iter().map(|q| (*q, Side::default())).collect();
         for q in net.players.clone() {
             let list = if q == player {
@@ -391,6 +407,9 @@ impl PlanValues {
             player,
             sides,
             kept: RefCell::default(),
+            low,
+            split: RefCell::default(),
+            settled: RefCell::default(),
         }
     }
 
@@ -407,28 +426,39 @@ impl PlanValues {
         }
     }
 
+    fn parts(&self, place: Sym) -> Option<(Sym, Sym, Sym)> {
+        *self.split.borrow_mut().entry(place).or_insert_with(|| {
+            let mut parts = place.as_str().splitn(3, ':');
+            let (zone, side, name) = (parts.next()?, parts.next()?, parts.next()?);
+            let counts = IN_PLAY_ZONES.contains(&zone) || matches!(zone, "hand" | "gy" | "exile");
+            counts.then(|| (zone.into(), side.into(), name.into()))
+        })
+    }
+
+    /// What `worths` reads once for all it asks of the sheet.
+    pub fn views(&self, marking: &Marking) -> Views {
+        let players = self.net.players.iter();
+        Views(players.map(|q| (*q, self.view(marking, *q))).collect())
+    }
+
     fn view(&self, marking: &Marking, q: Sym) -> View {
         let list = self.list(q);
         let mut shown: Map<Sym, i64> = Map::default();
         let mut hand: Map<Sym, i64> = Map::default();
         for (place, n) in marking.iter().filter(|(_, n)| *n >= 1.0) {
-            let mut parts = place.as_str().splitn(3, ':');
-            let (Some(zone), Some(side), Some(name)) = (parts.next(), parts.next(), parts.next())
-            else {
+            let Some((zone, _, name)) = self.parts(place).filter(|parts| parts.1 == q) else {
                 continue;
             };
-            if q != *side {
-                continue;
-            }
             let n = n as i64;
-            if zone == "hand" {
-                hand.insert(name.into(), n);
-            } else if matches!(zone, "gy" | "exile") {
-                *shown.entry(name.into()).or_insert(0) += n;
-            } else if IN_PLAY_ZONES.contains(&zone) {
-                let kind = Sym::new(name);
-                if self.net.kinds.get(&(q, kind)).is_none_or(|k| !k.token) {
-                    *shown.entry(card_of_kind(&self.net, q, kind)).or_insert(0) += n;
+            match zone.as_str() {
+                "hand" => {
+                    hand.insert(name, n);
+                }
+                "gy" | "exile" => *shown.entry(name).or_insert(0) += n,
+                _ => {
+                    if self.net.kinds.get(&(q, name)).is_none_or(|k| !k.token) {
+                        *shown.entry(card_of_kind(&self.net, q, name)).or_insert(0) += n;
+                    }
                 }
             }
         }
@@ -514,25 +544,31 @@ impl PlanValues {
         card: &Card,
         lands: i64,
     ) -> bool {
-        let side = &self.sides[&q];
-        if let Some(removals) = side.removes.get(&answer) {
-            let with = self.sides[&other]
-                .enters
-                .get(&name)
-                .map_or(&[][..], Vec::as_slice);
-            let arriving = Arriving {
-                marking,
-                kind: format!(":{other}:{name}"),
-                with,
-            };
-            if removals
-                .iter()
-                .any(|r| r.kind == name && r.guards.iter().all(|g| g.holds(&arriving)))
-            {
-                return true;
-            }
+        let key = (q, answer, name, lands);
+        if let Some(Some(known)) = self.settled.borrow().get(&key) {
+            return *known;
         }
-        self.counters(q, answer, other, name, card, lands)
+        let side = &self.sides[&q];
+        let own = format!(":{other}:{name}");
+        let with = self.sides[&other].enters.get(&name);
+        let arriving = Arriving {
+            marking,
+            kind: own.clone(),
+            with: with.map_or(&[][..], Vec::as_slice),
+        };
+        let removals = side.removes.get(&answer).into_iter().flatten();
+        let (mut alone, mut found) = (true, false);
+        for g in removals.filter(|r| r.kind == name).map(|r| &r.guards) {
+            found |= g.iter().all(|g| g.holds(&arriving));
+            alone &= g.iter().all(|g| {
+                let mut places = g.rhs.places().into_iter().chain([g.place]);
+                places.all(|p| p.as_str().ends_with(&own))
+            });
+        }
+        found = found || self.counters(q, answer, other, name, card, lands);
+        let fixed = alone.then_some(found);
+        self.settled.borrow_mut().entry(key).or_insert(fixed);
+        found
     }
 
     /// Whether `q`'s counterspell stops this card, its tax not being paid with `lands`.
@@ -581,18 +617,14 @@ impl PlanValues {
         let (mut left, mut exiled) = (vec![], vec![]);
         let (mut counters, mut removals) = (0, 0);
         for (place, n) in marking.iter() {
-            let new = (n - root.at(place)) as i64;
-            let mut parts = place.as_str().splitn(3, ':');
-            let (Some(zone @ ("gy" | "exile")), Some(side), Some(name)) =
-                (parts.next(), parts.next(), parts.next())
-            else {
+            let Some((zone, side, name)) = self.parts(place) else {
                 continue;
             };
-            if new < 1 {
+            let new = (n - root.at(place)) as i64;
+            if !matches!(zone.as_str(), "gy" | "exile") || new < 1 {
                 continue;
             }
-            let name = Sym::new(name);
-            if q != *side {
+            if q != side {
                 counters += if answers.counters.contains_key(&name) {
                     new
                 } else {
@@ -613,7 +645,7 @@ impl PlanValues {
             match &types {
                 Some(types) if !spell(types.split(" // ").next().unwrap_or("")) => {
                     // (a permanent card, exiled by its other half or by a removal)
-                    if zone == "exile" && spell(types) {
+                    if zone == *"exile" && spell(types) {
                         exiled.extend(copies);
                     }
                 }
@@ -631,7 +663,8 @@ impl PlanValues {
         let mut all: Map<Sym, (i64, i64)> = Map::default();
         for (at, first) in [(marking, true), (root, false)] {
             for (place, n) in at.iter().filter(|(_, n)| *n >= 1.0) {
-                if let Some((_, kind)) = there(place).filter(|(side, _)| *side == q) {
+                let apart = |zone: &str| matches!(zone, "hand" | "gy" | "exile");
+                if let Some((_, _, kind)) = self.parts(place).filter(|p| p.1 == q && !apart(&p.0)) {
                     let count = all.entry(kind).or_insert((0, 0));
                     *(if first { &mut count.0 } else { &mut count.1 }) += n as i64;
                 }
@@ -667,6 +700,7 @@ impl PlanValues {
         &self,
         marking: &Marking,
         root: &Marking,
+        views: &Views,
         q: Sym,
         targets: &WinTargets,
         hits: i64,
@@ -680,7 +714,7 @@ impl PlanValues {
             .find(|p| *p != q)
             .expect("two players");
         let is_answer = |c: &Sym| side.removes.contains_key(c) || side.counters.contains_key(c);
-        let mine = self.view(marking, q);
+        let mine = &views.0[&q];
         let named: i64 = mine.hand.values().sum();
         let mut unknown = (mine.held - named).max(0);
         if unknown == 0 && !mine.hand.keys().any(is_answer) {
@@ -688,7 +722,7 @@ impl PlanValues {
         }
         let drawn_unknown = unknown;
         let turns = if hits < CLOCK_HITS { hits } else { TURNS };
-        let theirs = self.view(marking, other);
+        let theirs = &views.0[&other];
         let list = self.list(other);
         let mut harms: Vec<(f64, i64, Sym)> = theirs
             .left
@@ -696,7 +730,7 @@ impl PlanValues {
             .filter(|(name, _)| !list.cards[*name].land)
             .map(|(name, n)| {
                 (
-                    self.harm(other, *name, &list.cards[name], targets, &theirs),
+                    self.harm(other, *name, &list.cards[name], targets, theirs),
                     *n,
                     *name,
                 )
@@ -783,6 +817,7 @@ impl PlanValues {
                 unknown,
                 &ready,
             );
+            let found = found[usize::from(self.low)];
             let mut all = self.kept.borrow_mut();
             if all.len() >= MEMO {
                 all.clear();
@@ -871,11 +906,12 @@ impl PlanValues {
     pub fn in_play(
         &self,
         marking: &Marking,
+        views: &Views,
         q: Sym,
         kinds: &[(Sym, f64)],
         targets: &WinTargets,
     ) -> Map<Sym, InPlay> {
-        let v = self.view(marking, q);
+        let v = &views.0[&q];
         let other = self
             .net
             .players
@@ -883,7 +919,7 @@ impl PlanValues {
             .copied()
             .find(|p| *p != q)
             .expect("two players");
-        let against = self.view(marking, other);
+        let against = &views.0[&other];
         let removes = &self.sides[&other].removes;
         let draws = (against.unseen - against.held).max(0);
         let left = |of: &dyn Fn(&[Removal]) -> bool| -> i64 {
@@ -909,7 +945,7 @@ impl PlanValues {
                 let printed = self.net.kinds.get(&(q, *kind)).map_or(0.0, |k| k.power);
                 let counters = marking.at(sym!("mctr:{q}:{kind}"));
                 let reached =
-                    v.listed * (self.reached(q, *kind, *power, printed, counters, &v) - power);
+                    v.listed * (self.reached(q, *kind, *power, printed, counters, v) - power);
                 let lines = card.filter(|_| q != self.player); // (mine are read at the position: `Potential::lines_ahead`)
                 let lines = lines.map_or(0.0, |c| v.listed * self.list(q).in_lines(c, targets));
                 let reach = lives(left(&|r| {

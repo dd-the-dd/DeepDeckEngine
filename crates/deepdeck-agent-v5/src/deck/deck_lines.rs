@@ -1222,12 +1222,19 @@ impl Potential {
                 }
             }
         }
+        let views = self.plan.as_ref().map(|plan| plan.views(marking));
         let planned: Map<Sym, InPlay> = self.plan.as_ref().map_or_else(Map::default, |plan| {
             let powers: Vec<(Sym, f64)> = kinds
                 .keys()
                 .filter_map(|k| Some((*k, self.bodies.get(&(player, *k))?.0.value(marking))))
                 .collect();
-            plan.in_play(marking, player, &powers, &targets)
+            plan.in_play(
+                marking,
+                views.as_ref().expect("read with it"),
+                player,
+                &powers,
+                &targets,
+            )
         });
         let mut out: Vec<(Sym, f64)> = Vec::new();
         for (kind, count) in kinds {
@@ -1266,9 +1273,9 @@ impl Potential {
                 out.push(("cards and mana".into(), 1.0 - (1.0 - CARD).powf(cards)));
             }
         }
-        if let Some(plan) = &self.plan {
+        if let (Some(plan), Some(views)) = (&self.plan, &views) {
             let against = self.targets(from, player);
-            let kept = plan.reserve(marking, root, player, &against, hits);
+            let kept = plan.reserve(marking, root, views, player, &against, hits);
             out.extend(kept.into_iter().map(|worth| ("answer kept".into(), worth)));
         }
         out
