@@ -31,7 +31,8 @@ struct Card {
     power: f64,
     /// By line of its deck: the odds lost without this copy.
     drops: Vec<(usize, f64)>,
-    /// It does something in play the sheet does not read (`unread`), and something as it arrives.
+    /// It does something in play the sheet has no figure for (`unread`, and no line of its deck needs it), and something as
+    /// it arrives.
     lasting: bool,
     arriving: bool,
 }
@@ -168,8 +169,22 @@ impl ListSheet {
                 })
                 .filter(|(_, lost)| *lost > 0.0)
                 .collect();
+            if !card.drops.is_empty() {
+                (card.lasting, card.arriving) = (false, false); // (there is a figure for what it does)
+            }
         }
         Self { cards: held, lines }
+    }
+
+    /// Each card with the share of the win its deck's lines lose without a copy, and whether it does something in play that
+    /// has no figure.
+    pub fn told(&self, targets: &WinTargets) -> Ir {
+        let cards = self.cards.iter().filter(|(_, c)| !c.land);
+        let of = |(name, card): (&Sym, &Card)| {
+            let lost = (1e4 * self.in_lines(card, targets)).round() / 1e4;
+            Ir::list([Ir::Str(*name), lost.into(), card.lasting.into()])
+        };
+        Ir::list(cards.map(of).collect::<Vec<Ir>>())
     }
 
     /// What its deck's lines lose without this copy, of the win.
@@ -187,6 +202,8 @@ impl ListSheet {
 pub struct Sheet {
     pub mine: Rc<ListSheet>,
     pub theirs: Rc<ListSheet>,
+    /// The milliseconds it took.
+    pub ms: f64,
 }
 
 /// A way a card of the hand takes a permanent away.
@@ -548,8 +565,7 @@ impl PlanValues {
         })
     }
 
-    /// The spells of `q`'s that left for a graveyard or for exile since `root` and that stay nowhere: the sheet reads what
-    /// none of them does. Less one for each answer of the other player spent since: with the spell countered, its
+    /// The spells of `q`'s that left for a graveyard or for exile since `root`, stay nowhere, and have no figure. Less one for each answer of the other player spent since: with the spell countered, its
     /// counterspell is gone too, and no other answer is taken out of the count for it.
     fn unread_spells(&self, marking: &Marking, root: &Marking, q: Sym) -> Vec<Sym> {
         let list = self.list(q);
@@ -587,6 +603,9 @@ impl PlanValues {
                 } else {
                     0
                 };
+                continue;
+            }
+            if list.cards.get(&name).is_some_and(|c| !c.drops.is_empty()) {
                 continue;
             }
             let types = list.cards.get(&name).map(|c| c.ir.get("typeLine").py_str());

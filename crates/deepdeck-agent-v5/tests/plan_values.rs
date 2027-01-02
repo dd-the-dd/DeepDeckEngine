@@ -77,6 +77,7 @@ fn readings() -> (Rc<Live>, [Potential; 2]) {
     let sheet = Rc::new(Sheet {
         mine: list(&mine),
         theirs: list(&theirs),
+        ms: 0.0,
     });
     let of = || Potential::new(net.clone(), None, "me".into(), 0.5, true, true, true);
     let (off, mut on) = (of(), of());

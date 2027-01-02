@@ -15,6 +15,7 @@ use crate::agent::tree::{Carried, DeckList, Performed, Played, Script, Told, Tri
 use crate::agent::whole;
 use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
 use crate::deck::plan_values::{ListSheet, PlanValues, Sheet};
+use crate::deck::win::WinTargets;
 use crate::outside::Options;
 use crate::search::comparator::{View, hidden_keys};
 use crate::search::premove::{END, PASS, Plan, Point, make_plan};
@@ -553,6 +554,7 @@ impl TreeAgent {
     }
 
     fn read_sheet(&self) -> Option<(Sym, Rc<Sheet>)> {
+        let from = self.now();
         let assumed = self.planner.assumed.borrow().clone();
         let [list] = &assumed[..] else { return None };
         let cards = list.listed().filter(|_| !list.partial)?;
@@ -569,7 +571,8 @@ impl TreeAgent {
         }
         let of = |deck: &[Ir]| Rc::new(ListSheet::new(&main_deck(deck), self.read_lines(deck)));
         let (mine, theirs) = (of(&mine), of(&theirs));
-        Some((list.id, Rc::new(Sheet { mine, theirs })))
+        let ms = 1000.0 * (self.now() - from);
+        Some((list.id, Rc::new(Sheet { mine, theirs, ms })))
     }
 
     /// The sheet on a net, while the opponent is still taken to play the list it was read from.
@@ -776,6 +779,12 @@ impl TreeAgent {
         }
         if let Some(tree) = self.tree.borrow().as_ref() {
             out = out.with("tree", tree.clone());
+        }
+        if let Some((_, sheet)) = self.sheet.borrow().as_ref() {
+            let targets = WinTargets::for_deck(60, false);
+            let (mine, theirs) = (sheet.mine.told(&targets), sheet.theirs.told(&targets));
+            let told = ir!({"ms": round_to(sheet.ms, 1), "mine": mine, "theirs": theirs});
+            out = out.with("sheet", told);
         }
         Some(out)
     }
