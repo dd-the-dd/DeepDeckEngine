@@ -111,7 +111,6 @@ fn unread(card: &Ir) -> (bool, bool) {
 }
 
 /// One list, read before the game.
-#[derive(Debug)]
 pub struct ListSheet {
     cards: Map<Sym, Card>,
     lines: Rc<DeckLines>,
@@ -185,7 +184,6 @@ impl ListSheet {
 }
 
 /// The two lists of a matchup: mine and the opponent's.
-#[derive(Debug)]
 pub struct Sheet {
     pub mine: Rc<ListSheet>,
     pub theirs: Rc<ListSheet>,
