@@ -12,15 +12,14 @@ use std::rc::Rc;
 
 /// One mana, and "deals 3 damage to target creature".
 fn burn() -> Ir {
-    ir!({"name": "Burn", "typeLine": "Instant", "manaCost": "{R}", "rules": [{
+    let text = r#"{"name": "Burn", "typeLine": "Instant", "manaCost": "{R}", "rules": [{
         "kind": "spellAbility", "source": {"kind": "self"},
         "declaration": {"kind": "castingDeclaration", "decisions": [{
             "id": "t", "kind": "chooseTargets", "minimum": 1, "maximum": 1,
-            "candidates": {"kind": "permanents", "where": {"kind": "cardTypeContains", "value": "Creature"}}
-        }]},
+            "candidates": {"kind": "permanents", "where": {"kind": "cardTypeContains", "value": "Creature"}}}]},
         "effects": [{"kind": "dealDamage", "amount": {"kind": "integer", "value": 3}, "source": {"kind": "self"},
-            "recipient": {"id": "t", "kind": "chosenTarget"}}]
-    }]})
+            "recipient": {"id": "t", "kind": "chosenTarget"}}]}]}"#;
+    Ir::parse(text).expect("a card is JSON")
 }
 
 fn land() -> Ir {
@@ -43,9 +42,11 @@ fn deck(cards: &[Ir]) -> Vec<Ir> {
 
 /// My list is Burn; theirs is a 1/1, the same 1/1 that also makes mana, a 6/3 and a 6/6.
 fn readings() -> (Rc<Live>, [Potential; 2]) {
-    let mana = ir!({"kind": "manaAbility", "source": {"kind": "self"},
+    let mana = r#"{"kind": "manaAbility", "source": {"kind": "self"},
         "costs": [{"kind": "tap", "object": {"kind": "self"}}],
-        "effects": [{"kind": "addMana", "mana": "{R}", "player": {"kind": "controllerOf", "object": {"kind": "self"}}}]});
+        "effects": [{"kind": "addMana", "mana": "{R}",
+            "player": {"kind": "controllerOf", "object": {"kind": "self"}}}]}"#;
+    let mana = Ir::parse(mana).expect("a rule is JSON");
     let mine = deck(&[burn()]);
     let theirs = deck(&[
         body("Small", ("1", "1"), vec![]),
