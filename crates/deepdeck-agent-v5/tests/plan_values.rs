@@ -22,6 +22,16 @@ fn burn() -> Ir {
     Ir::parse(text).expect("a card is JSON")
 }
 
+/// One mana, and "counter target spell".
+fn deny() -> Ir {
+    let text = r#"{"name": "Deny", "typeLine": "Instant", "manaCost": "{R}", "rules": [{
+        "kind": "spellAbility", "source": {"kind": "self"},
+        "declaration": {"kind": "castingDeclaration", "decisions": [{
+            "id": "t", "kind": "chooseTargets", "minimum": 1, "maximum": 1, "candidates": {"kind": "spells"}}]},
+        "effects": [{"kind": "counterSpell", "spell": {"id": "t", "kind": "chosenTarget"}}]}]}"#;
+    Ir::parse(text).expect("a card is JSON")
+}
+
 fn land() -> Ir {
     ir!({"name": "Mountain", "typeLine": "Basic Land — Mountain", "manaCost": "", "rules": Ir::list(Vec::<Ir>::new())})
 }
@@ -40,19 +50,20 @@ fn deck(cards: &[Ir]) -> Vec<Ir> {
     out
 }
 
-/// My list is Burn; theirs is a 1/1, the same 1/1 that also makes mana, a 6/3 and a 6/6.
+/// My list is Burn and Deny; theirs is a 1/1, the same 1/1 that also makes mana, a 6/3, a 6/6 and a sorcery with no rules the net knows.
 fn readings() -> (Rc<Live>, [Potential; 2]) {
     let mana = r#"{"kind": "manaAbility", "source": {"kind": "self"},
         "costs": [{"kind": "tap", "object": {"kind": "self"}}],
         "effects": [{"kind": "addMana", "mana": "{R}",
             "player": {"kind": "controllerOf", "object": {"kind": "self"}}}]}"#;
     let mana = Ir::parse(mana).expect("a rule is JSON");
-    let mine = deck(&[burn()]);
+    let mine = deck(&[burn(), deny()]);
     let theirs = deck(&[
         body("Small", ("1", "1"), vec![]),
         body("Engine", ("1", "1"), vec![mana]),
         body("Ogre", ("6", "3"), vec![]),
         body("Giant", ("6", "6"), vec![]),
+        ir!({"name": "Rite", "typeLine": "Sorcery", "manaCost": "{R}", "rules": Ir::list(Vec::<Ir>::new())}),
     ]);
     let net = live(build_petri_net(
         &mine,
@@ -102,6 +113,25 @@ fn spent(potential: &Potential, name: &str) -> f64 {
     value(false) - value(true)
 }
 
+/// What countering `name` with Deny brings me: it leaves nothing, or `after` is in play.
+fn countered(potential: &Potential, name: &str, after: &str) -> f64 {
+    let mut root = at("Small", false);
+    root.set("hand:me".into(), 1.0);
+    root.set("hand:me:Deny".into(), 1.0);
+    let mut resolved = root.clone();
+    resolved.add(sym!("bf:opponent:{after}"), 1.0);
+    if name != after {
+        resolved.add(sym!("gy:opponent:{name}"), 1.0);
+    }
+    let mut stopped = at("Small", false);
+    stopped.add(sym!("gy:opponent:{name}"), 1.0);
+    stopped.set("gy:me:Deny".into(), 1.0);
+    let value = |m: &Marking| {
+        potential.share(m, &root, "me".into()) - potential.share(m, &root, "opponent".into())
+    };
+    value(&stopped) - value(&resolved)
+}
+
 #[test]
 fn an_answer_is_kept_from_a_weak_creature_but_never_from_an_effect_not_read() {
     let (_, [off, on]) = readings();
@@ -109,6 +139,11 @@ fn an_answer_is_kept_from_a_weak_creature_but_never_from_an_effect_not_read() {
     assert!(spent(&on, "Small") < 0.0, "{}", spent(&on, "Small"));
     assert!(spent(&on, "Engine") >= spent(&off, "Engine") - 1e-12);
     assert!(spent(&on, "Ogre") > 0.0);
+    // (the same on the stack: a body is read, what a sorcery does is not)
+    let gain = |name, after| countered(&on, name, after) - countered(&off, name, after);
+    assert!(gain("Small", "Small") < 0.0);
+    assert!(gain("Engine", "Engine") >= -1e-12);
+    assert!(gain("Rite", "Small") >= -1e-12);
 }
 
 #[test]

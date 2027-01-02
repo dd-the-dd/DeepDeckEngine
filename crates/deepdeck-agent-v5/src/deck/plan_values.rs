@@ -548,6 +548,63 @@ impl PlanValues {
         })
     }
 
+    /// The spells of `q`'s that left for a graveyard or for exile since `root` and that stay nowhere: the sheet reads what
+    /// none of them does. Less one for each answer of the other player spent since: with the spell countered, its
+    /// counterspell is gone too, and no other answer is taken out of the count for it.
+    fn unread_spells(&self, marking: &Marking, root: &Marking, q: Sym) -> Vec<Sym> {
+        let list = self.list(q);
+        let other = self
+            .net
+            .players
+            .iter()
+            .copied()
+            .find(|p| *p != q)
+            .expect("two players");
+        let answers = &self.sides[&other];
+        let spell = |types: &str| types.contains("Instant") || types.contains("Sorcery");
+        let (mut left, mut exiled) = (vec![], vec![]);
+        let (mut counters, mut removals) = (0, 0);
+        for (place, n) in marking.iter() {
+            let new = (n - root.at(place)) as i64;
+            let mut parts = place.as_str().splitn(3, ':');
+            let (Some(zone @ ("gy" | "exile")), Some(side), Some(name)) =
+                (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            if new < 1 {
+                continue;
+            }
+            let name = Sym::new(name);
+            if q != *side {
+                counters += if answers.counters.contains_key(&name) {
+                    new
+                } else {
+                    0
+                };
+                removals += if answers.removes.contains_key(&name) {
+                    new
+                } else {
+                    0
+                };
+                continue;
+            }
+            let types = list.cards.get(&name).map(|c| c.ir.get("typeLine").py_str());
+            let copies = std::iter::repeat_n(name, new as usize);
+            match &types {
+                Some(types) if !spell(types.split(" // ").next().unwrap_or("")) => {
+                    // (a permanent card, exiled by its other half or by a removal)
+                    if zone == "exile" && spell(types) {
+                        exiled.extend(copies);
+                    }
+                }
+                _ => left.extend(copies),
+            }
+        }
+        left.extend(exiled.into_iter().skip(removals as usize));
+        left.into_iter().skip(counters as usize).collect()
+    }
+
     /// The permanents of `q`'s in play that do something the sheet does not read, one entry a copy: its kind, its card, and
     /// whether it arrived since `root`.
     fn unread_in_play(&self, marking: &Marking, root: &Marking, q: Sym) -> Vec<(Sym, Sym, bool)> {
@@ -585,7 +642,7 @@ impl PlanValues {
 
     /// What `q`'s answers in hand are worth beyond any card, each in turn: kept for what the other player has not shown, over
     /// the turns `q` still has (`hits`, all of them at `CLOCK_HITS`). A permanent in play that does something the sheet does
-    /// not read takes an answer that stops it out of the count, the one worth the most: spending it there then weighs
+    /// not read, and a spell that resolved since `root`, takes an answer that stops it out of the count, the one worth the most: spending it there then weighs
     /// what it does without the sheet.
     pub fn reserve(
         &self,
@@ -741,6 +798,24 @@ impl PlanValues {
             if let Some((_, card)) = first {
                 held[&card] -= 1;
             } else if unknown > 0 && in_library.keys().any(hits_it) {
+                unknown -= 1;
+            }
+        }
+        for name in self.unread_spells(marking, root, other) {
+            let stops_it = |answer: &Sym| {
+                side.counters.get(answer).is_some_and(|counter| {
+                    let card = list.cards.get(&name);
+                    card.is_none_or(|card| filtre(&card.ir, &counter.ou))
+                })
+            };
+            let first = held
+                .iter()
+                .filter(|(c, n)| **n > 0 && stops_it(c))
+                .map(|(c, _)| (worth(*c, &[], drawn_unknown), *c))
+                .max_by(|a, b| a.partial_cmp(b).expect("a worth"));
+            if let Some((_, card)) = first {
+                held[&card] -= 1;
+            } else if unknown > 0 && in_library.keys().any(stops_it) {
                 unknown -= 1;
             }
         }
