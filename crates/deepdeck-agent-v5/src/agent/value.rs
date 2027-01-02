@@ -14,6 +14,7 @@ use crate::agent::playbook_readers::sacrificed_as_cost;
 use crate::agent::tree::{Carried, DeckList, Performed, Played, Script, Told, Tried, checks};
 use crate::agent::whole;
 use crate::deck::deck_lines::{DeckLines, MAX_LINES, Potential, SEARCH_SECONDS};
+use crate::deck::plan_values::{ListSheet, PlanValues, Sheet};
 use crate::outside::Options;
 use crate::search::comparator::{View, hidden_keys};
 use crate::search::premove::{END, PASS, Plan, Point, make_plan};
@@ -21,6 +22,7 @@ use crate::search::scenarios::{Choice, Line, OWN, ScenarioSearch};
 use crate::search::step::Step;
 use crate::search::turn_tree::TurnTree;
 use crate::search::win_share::{Clock, WinShare};
+use deepdeck_net::cards::readers::main_deck;
 use deepdeck_net::marking::MarkingKey;
 use deepdeck_net::pynum::{first_max, round_to};
 use deepdeck_net::stop::{Stop, catching, raise};
@@ -129,6 +131,8 @@ pub struct Switches {
     pub stale: bool,
     /// Read the simplest lines before all are listed, and always leave a reading `EARLY_MS`.
     pub early: bool,
+    /// Count what the matchup says of answers held and of threats in play (`PlanValues`). Off unless it is asked for.
+    pub plan_values: bool,
 }
 
 impl Switches {
@@ -148,6 +152,10 @@ impl Switches {
             clock: said("clock"),
             stale: said("stale"),
             early: said("early"),
+            plan_values: options
+                .value
+                .iter()
+                .any(|(key, on)| *key == *"plan_values" && *on),
         }
     }
 }
@@ -252,6 +260,8 @@ pub struct TreeAgent {
     pub lines: RefCell<Option<Rc<DeckLines>>>,
     /// The lines of the decks played, by their list.
     lines_of: RefCell<Map<Sym, Rc<DeckLines>>>,
+    /// The matchup's sheet (`Switches::plan_values`), and the opposing list it was read from.
+    sheet: RefCell<Option<(Sym, Rc<Sheet>)>>,
     pub searches: RefCell<Map<usize, (Rc<Live>, Rc<ScenarioSearch>)>>,
 
     // `TurnTreeAgent`
@@ -396,6 +406,7 @@ impl TreeAgent {
             failed: RefCell::default(),
             lines: RefCell::default(),
             lines_of: RefCell::default(),
+            sheet: RefCell::default(),
             searches: RefCell::default(),
             decks: RefCell::default(),
             library: RefCell::default(),
@@ -482,6 +493,7 @@ impl TreeAgent {
             self.forget_ahead();
         }
         self.find_lines();
+        self.find_sheet();
         self.foresee(raw, player_id);
     }
 
@@ -523,6 +535,49 @@ impl TreeAgent {
             *self.lines.borrow_mut() = Some(lines);
             self.searches.borrow_mut().clear();
         }
+    }
+
+    /// The sheet of my deck against the one list the opponent is known to play, read before the game (never on a decision's
+    /// time). Without such a list there is none.
+    pub fn find_sheet(&self) {
+        if !self.on.plan_values || !self.on.line_values {
+            return;
+        }
+        let found = attempt(|| self.read_sheet()).unwrap_or_else(|error| {
+            self.count("sheetFailed");
+            self.note(error);
+            None
+        });
+        *self.sheet.borrow_mut() = found;
+        self.searches.borrow_mut().clear();
+    }
+
+    fn read_sheet(&self) -> Option<(Sym, Rc<Sheet>)> {
+        let assumed = self.planner.assumed.borrow().clone();
+        let [list] = &assumed[..] else { return None };
+        let cards = list.listed().filter(|_| !list.partial)?;
+        let theirs: Vec<Ir> = cards
+            .iter()
+            .flat_map(|c| {
+                let copies = list.copies.get(&Sym::from(c.get("name").py_str()));
+                std::iter::repeat_n(c.clone(), copies.copied().unwrap_or(0).max(0) as usize)
+            })
+            .collect();
+        let mine = self.planner.my_deck();
+        if theirs.is_empty() || mine.is_empty() {
+            return None;
+        }
+        let of = |deck: &[Ir]| Rc::new(ListSheet::new(&main_deck(deck), self.read_lines(deck)));
+        let (mine, theirs) = (of(&mine), of(&theirs));
+        Some((list.id, Rc::new(Sheet { mine, theirs })))
+    }
+
+    /// The sheet on a net, while the opponent is still taken to play the list it was read from.
+    fn plan_on(&self, net: &Rc<Live>) -> Option<PlanValues> {
+        let sheet = self.sheet.borrow();
+        let (list, sheet) = sheet.as_ref()?;
+        (self.planner.deck_ids() == [*list])
+            .then(|| PlanValues::new(net.clone(), sheet.clone(), me()))
     }
 
     /// `_lines_of`
@@ -933,7 +988,7 @@ impl TreeAgent {
         andor: &Rc<crate::search::seat::Seat>,
     ) -> ScenarioSearch {
         let potential = self.on.line_values.then(|| {
-            Rc::new(Potential::new(
+            let mut potential = Potential::new(
                 net.clone(),
                 self.lines.borrow().clone(),
                 me(),
@@ -941,7 +996,9 @@ impl TreeAgent {
                 self.on.investment,
                 self.on.clock,
                 true,
-            ))
+            );
+            potential.plan = self.plan_on(net);
+            Rc::new(potential)
         });
         let e = Rc::new(WinShare::new(andor.clone(), potential, self.ticking()));
         e.divides.set(true);
