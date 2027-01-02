@@ -4,6 +4,7 @@ use crate::deck::cast_report::card_effect;
 use crate::deck::lethal::keywords_of;
 use crate::deck::line_odds::{comb, true_div};
 use crate::deck::lines::{Node, PieceSearch, chapters, whole};
+use crate::deck::plan_values::{InPlay, PlanValues};
 use crate::deck::resources::{CARD, Resources};
 use crate::deck::win::{
     CLOCK_HITS, Push, WinTargets, combat_push, impact, share as win_share, toxic_of,
@@ -886,6 +887,8 @@ pub struct Potential {
     pub tick: RefCell<Option<Rc<dyn Fn()>>>,
     pub development: bool,
     pub resources: Option<Resources>,
+    /// What the matchup says (`Switches::plan_values`).
+    pub plan: Option<PlanValues>,
     split: RefCell<FxHashMap<Sym, Parts>>,
     line_worths: RefCell<FxHashMap<AheadKey, Rc<Vec<(Sym, f64)>>>>,
     makes: Map<Sym, f64>,
@@ -900,6 +903,9 @@ impl Potential {
         crate::later::drops(self.line_worths.take());
         if let Some(resources) = &self.resources {
             resources.turned();
+        }
+        if let Some(plan) = &self.plan {
+            plan.turned();
         }
     }
 
@@ -990,6 +996,7 @@ impl Potential {
             tick: RefCell::default(),
             development,
             resources,
+            plan: None,
             split: RefCell::default(),
             line_worths: RefCell::default(),
             makes,
@@ -1215,6 +1222,20 @@ impl Potential {
                 }
             }
         }
+        let views = self.plan.as_ref().map(|plan| plan.views(marking));
+        let planned: Map<Sym, InPlay> = self.plan.as_ref().map_or_else(Map::default, |plan| {
+            let powers: Vec<(Sym, f64)> = kinds
+                .keys()
+                .filter_map(|k| Some((*k, self.bodies.get(&(player, *k))?.0.value(marking))))
+                .collect();
+            plan.in_play(
+                marking,
+                views.as_ref().expect("read with it"),
+                player,
+                &powers,
+                &targets,
+            )
+        });
         let mut out: Vec<(Sym, f64)> = Vec::new();
         for (kind, count) in kinds {
             let mut size = 0.0;
@@ -1229,6 +1250,12 @@ impl Potential {
             }
             let card = self.card(player, kind);
             size = pymax(size, goals.get(&card).copied().unwrap_or(0.0));
+            if let Some(plan) = planned.get(&kind) {
+                let infect = self.bodies.get(&(player, kind)).is_some_and(|b| b.1);
+                let attack = combat_push(plan.power, infect, 0.0);
+                size = pymax(size, impact(&Push::default(), &attack, &targets, hits));
+                size = pymin(1.0, pymax(size, plan.lines) * (1.0 + plan.safer));
+            }
             if size > 0.0 {
                 out.extend(std::iter::repeat_n((card, size), count.max(0) as usize));
             }
@@ -1245,6 +1272,11 @@ impl Potential {
             if cards > 0.0 {
                 out.push(("cards and mana".into(), 1.0 - (1.0 - CARD).powf(cards)));
             }
+        }
+        if let (Some(plan), Some(views)) = (&self.plan, &views) {
+            let against = self.targets(from, player);
+            let kept = plan.reserve(marking, root, views, player, &against, hits);
+            out.extend(kept.into_iter().map(|worth| ("answer kept".into(), worth)));
         }
         out
     }

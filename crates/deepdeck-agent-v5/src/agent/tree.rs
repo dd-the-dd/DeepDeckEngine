@@ -806,6 +806,7 @@ impl TreeAgent {
             .find(|(_, cards)| !ids.is_empty() && ids.iter().all(|id| cards.contains(id)))
             .map_or_else(|| Sym::new(""), |(p, _)| *p);
         self.learn(observation, mine);
+        self.find_sheet();
         if let Some(job) = self.asked(observation, mine) {
             self.ahead.wait(job, PREPARE_SECONDS);
         }
